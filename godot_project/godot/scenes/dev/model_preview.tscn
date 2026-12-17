@@ -1,0 +1,38 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/ApplyToon.cs" id="e1"]
+[ext_resource type="PackedScene" path="res://assets/models/desk.glb" id="e2"]
+[ext_resource type="PackedScene" path="res://assets/models/logbook.glb" id="e3"]
+[ext_resource type="PackedScene" path="res://assets/models/corkboard.glb" id="e4"]
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.910, 0.851, 0.753, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0, 0, 0, 1)
+ambient_light_energy = 0.0
+tonemap_mode = 0
+
+[node name="ModelPreview" type="Node3D"]
+script = ExtResource("e1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.848, 0.38552, -0.3637, -0, 0.68622, 0.72739, 0.53, -0.61683, 0.58191, -2, 5, 4)
+shadow_enabled = true
+
+[node name="Camera" type="Camera3D" parent="."]
+transform = Transform3D(1, 0, -0, -0, 0.9669, 0.25515, 0, -0.25515, 0.9669, 0.2, 1.5, 3.6)
+current = true
+fov = 45.0
+
+[node name="Corkboard" type="Node3D" parent="." instance=ExtResource("e4")]
+transform = Transform3D(0.93937, 0, 0.3429, 0, 1, 0, -0.3429, 0, 0.93937, -1.55, 0.75, -0.3)
+
+[node name="Desk" type="Node3D" parent="." instance=ExtResource("e2")]
+transform = Transform3D(0.96891, 0, -0.2474, 0, 1, 0, 0.2474, 0, 0.96891, 0.1, 0, 0)
+
+[node name="Logbook_x5" type="Node3D" parent="." instance=ExtResource("e3")]
+transform = Transform3D(4.6053, -1.6384, -1.052, 0, 2.7015, -4.2074, 1.9471, 3.8752, 2.4883, 1.65, 0.25, 0.4)

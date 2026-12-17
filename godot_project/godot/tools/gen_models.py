@@ -1,0 +1,305 @@
+"""
+Generates the low-poly GLB models used by the Godot project.
+
+Run from anywhere:   python3 gen_models.py <output_dir>
+Needs:               pip install trimesh numpy
+
+Every model is built from simple prisms (boxes, rounded slabs, low-poly
+cylinders). Parts that share a color are merged into one mesh, so each model
+costs only a few draw calls. Colors come from the project palette and are
+stored as glTF material base colors; in Godot, ToonModel.cs reads those colors
+and swaps in the toon shader.
+
+Units are meters, Y is up, the "front" of every model faces +Z.
+"""
+import math
+import sys
+
+import numpy as np
+import trimesh
+from trimesh.visual.material import PBRMaterial
+
+# --- Palette (design/palette.png) -------------------------------------------
+PAL = {
+    "sky": "#3C89A4", "teal": "#2F7690", "pale_sky": "#7FB1BD",
+    "smoke": "#897D92", "red": "#A93A38", "brick": "#733230",
+    "coral": "#CE6B59", "pink": "#D97688", "sand": "#D6B395",
+    "snow": "#F5EAD4", "paper": "#E8D9C0", "fern": "#3A5849",
+    "moss": "#9CA372", "taupe": "#A68577", "ink": "#29282A",
+    # Two helper tones derived from the palette (darker sand for cork/wood).
+    "cork": "#C49A72", "wood_dark": "#8C6650",
+}
+
+
+def rgba(name):
+    """Palette hex -> glTF color. glTF stores colors in LINEAR space, so the
+    sRGB hex values are converted, otherwise they import washed out."""
+    h = PAL[name].lstrip("#")
+    srgb = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    lin = [c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in srgb]
+    return lin + [1.0]
+
+
+# --- Primitive builders ------------------------------------------------------
+def box(size, center):
+    """Axis-aligned box. size=(x,y,z), center=(x,y,z)."""
+    m = trimesh.creation.box(extents=size)
+    m.apply_translation(center)
+    return m
+
+
+def prism(points_xz, y0, y1):
+    """Extrude a CONVEX 2D outline (in the XZ plane) from y0 to y1."""
+    n = len(points_xz)
+    bottom = [(x, y0, z) for x, z in points_xz]
+    top = [(x, y1, z) for x, z in points_xz]
+    verts = np.array(bottom + top, dtype=float)
+    faces = []
+    for i in range(1, n - 1):          # caps as triangle fans
+        faces.append([0, i + 1, i])        # bottom (faces down)
+        faces.append([n, n + i, n + i + 1])  # top (faces up)
+    for i in range(n):                 # side walls
+        j = (i + 1) % n
+        faces.append([i, j, n + j])
+        faces.append([i, n + j, n + i])
+    # Convex shape: make every face point away from the center (outward).
+    faces = np.array(faces)
+    c = verts.mean(axis=0)
+    tri = verts[faces]
+    normal = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+    inward = np.einsum("ij,ij->i", normal, tri.mean(axis=1) - c) < 0
+    faces[inward] = faces[inward][:, ::-1]
+    return trimesh.Trimesh(verts, faces, process=True)
+
+
+def rounded_rect(w, d, r, seg=3, cx=0.0, cz=0.0):
+    """Outline of a rectangle w x d with rounded corners (seg steps each)."""
+    pts = []
+    corners = [(w / 2 - r, d / 2 - r, 0), (-w / 2 + r, d / 2 - r, 90),
+               (-w / 2 + r, -d / 2 + r, 180), (w / 2 - r, -d / 2 + r, 270)]
+    for x, z, a0 in corners:
+        for s in range(seg + 1):
+            a = math.radians(a0 + 90 * s / seg)
+            pts.append((cx + x + r * math.cos(a), cz + z + r * math.sin(a)))
+    return pts
+
+
+def cylinder(radius, height, center, sections=8, axis="y"):
+    m = trimesh.creation.cylinder(radius=radius, height=height, sections=sections)
+    if axis == "x":
+        m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [0, 1, 0]))
+    elif axis == "y":
+        m.apply_transform(trimesh.transformations.rotation_matrix(math.pi / 2, [1, 0, 0]))
+    m.apply_translation(center)
+    return m
+
+
+def beam(p0, p1, thickness):
+    """Thin box from p0 to p1 (used for strings)."""
+    p0, p1 = np.array(p0, float), np.array(p1, float)
+    v = p1 - p0
+    length = np.linalg.norm(v)
+    m = trimesh.creation.box(extents=[length, thickness, thickness])
+    # rotate +X onto v
+    m.apply_transform(trimesh.geometry.align_vectors([1, 0, 0], v / length))
+    m.apply_translation((p0 + p1) / 2)
+    return m
+
+
+# --- Model assembly ----------------------------------------------------------
+class Model:
+    """Collects parts per color, then writes one merged mesh per color."""
+
+    def __init__(self):
+        self.parts = {}
+
+    def add(self, color, mesh):
+        self.parts.setdefault(color, []).append(mesh)
+
+    def export(self, path):
+        scene = trimesh.Scene()
+        tris = 0
+        for color, meshes in self.parts.items():
+            m = trimesh.util.concatenate(meshes)
+            m.unmerge_vertices()   # one normal per face = crisp, flat low-poly look
+            mat = PBRMaterial(name=color, baseColorFactor=rgba(color),
+                              metallicFactor=0.0, roughnessFactor=1.0)
+            m.visual = trimesh.visual.TextureVisuals(material=mat)
+            scene.add_geometry(m, node_name=color, geom_name=color)
+            tris += len(m.faces)
+        scene.export(path, include_normals=True)
+        print(f"{path}: {len(self.parts)} meshes, {tris} triangles")
+
+
+def make_desk():
+    """Standing desk with a hanging drawer and a height keypad."""
+    m = Model()
+    W, D, H, T = 1.60, 0.75, 0.74, 0.04       # top width, depth, height, thickness
+    m.add("sand", prism(rounded_rect(W, D, 0.03, 2), H - T, H))
+    m.add("wood_dark", prism(rounded_rect(W - 0.01, D - 0.01, 0.03, 2), H - T - 0.008, H - T))
+    for sx in (-1, 1):
+        x = sx * (W / 2 - 0.18)
+        m.add("ink", box((0.09, 0.40, 0.06), (x, 0.24, 0)))           # lower column
+        m.add("smoke", box((0.075, 0.32, 0.05), (x, H - T - 0.17, 0)))  # upper column
+        m.add("ink", box((0.07, 0.04, D - 0.05), (x, 0.02, 0)))         # foot
+        m.add("ink", box((0.08, 0.03, D - 0.12), (x, H - T - 0.03, 0)))  # top bracket
+    m.add("ink", box((W - 0.42, 0.05, 0.05), (0, H - T - 0.06, -0.12)))  # crossbar
+    # Drawer under the top, right of center (as in the sketch).
+    dx, dw = 0.30, 0.48
+    m.add("taupe", box((dw, 0.10, D - 0.15), (dx, H - T - 0.06, -0.03)))
+    m.add("sand", box((dw - 0.02, 0.085, 0.015), (dx, H - T - 0.06, D / 2 - 0.10)))
+    m.add("ink", box((0.16, 0.014, 0.02), (dx, H - T - 0.055, D / 2 - 0.085)))
+    # Height keypad (the "oooo" panel), front-left under the top.
+    kx = -0.40
+    m.add("ink", box((0.16, 0.03, 0.06), (kx, H - T - 0.02, D / 2 - 0.06)))
+    for i in range(4):
+        m.add("snow", cylinder(0.008, 0.006, (kx - 0.05 + i * 0.033, H - T - 0.02, D / 2 - 0.028), 6, "z"))
+    return m
+
+
+def make_logbook():
+    """Black hardcover pocket notebook, elastic band, ribbon (A5-ish)."""
+    m = Model()
+    w, d = 0.15, 0.21       # x: width (spine at -x), z: height of the page
+    cover_t, block_t = 0.003, 0.016
+    r = 0.012
+    # Covers (rounded) and spine.
+    m.add("ink", prism(rounded_rect(w, d, r, 3), 0, cover_t))
+    m.add("ink", prism(rounded_rect(w, d, r, 3), cover_t + block_t, 2 * cover_t + block_t))
+    m.add("ink", box((0.006, block_t + 2 * cover_t, d - 0.004), (-w / 2 + 0.003, cover_t + block_t / 2, 0)))
+    # Page block, inset from the cover edges.
+    m.add("snow", prism(rounded_rect(w - 0.012, d - 0.008, r * 0.7, 3, cx=0.002), cover_t, cover_t + block_t))
+    # Elastic band wraps the book vertically, near the open edge.
+    bx = w / 2 - 0.022
+    tt = 2 * cover_t + block_t
+    m.add("brick_band", box((0.006, 0.0015, d + 0.002), (bx, tt + 0.0007, 0)))
+    m.add("brick_band", box((0.006, 0.0015, d + 0.002), (bx, -0.0007, 0)))
+    m.add("brick_band", box((0.006, tt + 0.003, 0.0015), (bx, tt / 2, d / 2 + 0.0008)))
+    m.add("brick_band", box((0.006, tt + 0.003, 0.0015), (bx, tt / 2, -d / 2 - 0.0008)))
+    # Ribbon bookmark peeking out the bottom.
+    m.add("brick", box((0.006, 0.0012, 0.03), (0.01, cover_t + 0.004, d / 2 + 0.01)))
+    return m
+
+
+def make_corkboard():
+    """Cork board: frame, photos linked by string, two pinned logbook pages.
+    The board stands in the XY plane, its face toward +Z."""
+    m = Model()
+    W, H, T = 1.30, 0.85, 0.03
+    m.add("wood_dark", box((W, H, T), (0, 0, 0)))
+    m.add("cork", box((W - 0.08, H - 0.08, 0.01), (0, 0, T / 2 + 0.002)))
+    z0 = T / 2 + 0.008
+
+    def photo(x, y, color, tilt):
+        p = box((0.17, 0.13, 0.003), (0, 0, 0))
+        img = box((0.145, 0.095, 0.003), (0, 0.01, 0.002))
+        rot = trimesh.transformations.rotation_matrix(math.radians(tilt), [0, 0, 1])
+        for part in (p, img):
+            part.apply_transform(rot)
+            part.apply_translation((x, y, z0))
+        m.add("snow", p)
+        m.add(color, img)
+
+    def pin(x, y):
+        m.add("red", cylinder(0.012, 0.012, (x, y, z0 + 0.01), 6, "z"))
+
+    def page(x, y, tilt):
+        sheet = box((0.18, 0.24, 0.002), (0, 0, 0))
+        parts = [("paper", sheet)]
+        for i in range(6):
+            parts.append(("pale_sky", box((0.14, 0.004, 0.002), (0, 0.07 - i * 0.03, 0.001))))
+        parts.append(("red", box((0.004, 0.22, 0.002), (-0.06, 0, 0.001))))
+        rot = trimesh.transformations.rotation_matrix(math.radians(tilt), [0, 0, 1])
+        for color, part in parts:
+            part.apply_transform(rot)
+            part.apply_translation((x, y, z0))
+            m.add(color, part)
+
+    photos = [(-0.45, 0.22, "sky", -4), (-0.15, 0.05, "fern", 3),
+              (0.12, 0.25, "coral", -2), (0.42, 0.10, "teal", 5)]
+    for x, y, c, t in photos:
+        photo(x, y, c, t)
+    pins = [(x, y + 0.055) for x, y, _, _ in photos]
+    for p in pins:
+        pin(*p)
+    for a, b in zip(pins, pins[1:]):    # red string between the pins
+        m.add("red", beam((a[0], a[1], z0 + 0.012), (b[0], b[1], z0 + 0.012), 0.004))
+    page(-0.38, -0.22, 3)
+    page(0.20, -0.20, -4)
+    pin(-0.38, -0.12)
+    pin(0.20, -0.10)
+    return m
+
+
+# Placeholders (simple stand-ins until they get proper models) --------------
+def make_laptop():
+    m = Model()
+    m.add("smoke", prism(rounded_rect(0.32, 0.22, 0.01, 2), 0, 0.012))
+    m.add("ink", box((0.27, 0.002, 0.10), (0, 0.013, -0.03)))       # keyboard
+    m.add("taupe", box((0.09, 0.002, 0.05), (0, 0.013, 0.06)))      # trackpad
+    lid = trimesh.util.concatenate([box((0.32, 0.21, 0.008), (0, 0.105, 0))])
+    screen = box((0.29, 0.18, 0.002), (0, 0.105, 0.005))
+    rot = trimesh.transformations.rotation_matrix(math.radians(-15), [1, 0, 0])
+    for part in (lid, screen):
+        part.apply_transform(rot)
+        part.apply_translation((0, 0.012, -0.11))
+    m.add("smoke", lid)
+    m.add("sky", screen)
+    return m
+
+
+def make_cutting_board():
+    m = Model()
+    m.add("fern", prism(rounded_rect(0.45, 0.30, 0.01, 2), 0, 0.004))
+    for i in range(1, 9):
+        m.add("moss", box((0.002, 0.001, 0.28), (-0.225 + i * 0.05, 0.0045, 0)))
+    for i in range(1, 6):
+        m.add("moss", box((0.43, 0.001, 0.002), (0, 0.0045, -0.15 + i * 0.05)))
+    m.add("sky", box((0.14, 0.002, 0.09), (-0.05, 0.006, 0.02)))              # sheet of paper
+    m.add("snow", beam((0.02, 0.008, 0.08), (0.17, 0.008, 0.03), 0.012))       # craft knife
+    return m
+
+
+def make_chair():
+    m = Model()
+    m.add("ink", cylinder(0.03, 0.40, (0, 0.25, 0), 6))
+    for i in range(5):
+        a = i * 2 * math.pi / 5
+        m.add("ink", beam((0, 0.05, 0), (0.28 * math.cos(a), 0.04, 0.28 * math.sin(a)), 0.035))
+    m.add("teal", prism(rounded_rect(0.48, 0.46, 0.06, 2), 0.45, 0.53))
+    m.add("teal", box((0.46, 0.50, 0.06), (0, 0.80, 0.22)))
+    m.add("ink", box((0.05, 0.03, 0.30), (-0.26, 0.68, 0.02)))
+    m.add("ink", box((0.05, 0.03, 0.30), (0.26, 0.68, 0.02)))
+    return m
+
+
+def make_bookshelf():
+    m = Model()
+    W, H, D = 0.35, 1.9, 1.1      # deep along Z: it stands against the right wall
+    m.add("sand", box((W, 0.03, D), (0, 0.015, 0)))
+    m.add("sand", box((W, 0.03, D), (0, H - 0.015, 0)))
+    m.add("sand", box((W, H, 0.03), (0, H / 2, -D / 2 + 0.015)))
+    m.add("sand", box((W, H, 0.03), (0, H / 2, D / 2 - 0.015)))
+    m.add("wood_dark", box((0.02, H, D), (0.16, H / 2, 0)))
+    colors = ["red", "sky", "moss", "coral", "snow", "teal", "pink", "fern"]
+    rng = np.random.default_rng(7)
+    for s in range(5):
+        y = 0.03 + s * 0.37
+        m.add("sand", box((W, 0.025, D), (0, y, 0)))
+        z = -D / 2 + 0.05
+        while z < D / 2 - 0.08:
+            t = rng.uniform(0.025, 0.05)
+            h = rng.uniform(0.20, 0.30)
+            m.add(colors[rng.integers(len(colors))], box((0.24, h, t), (0.02, y + 0.012 + h / 2, z + t / 2)))
+            z += t + 0.004
+    return m
+
+
+if __name__ == "__main__":
+    out = sys.argv[1] if len(sys.argv) > 1 else "."
+    PAL["brick_band"] = "#47454A"     # elastic band: a touch lighter than the cover so it reads
+    for name, fn in [("desk", make_desk), ("logbook", make_logbook),
+                     ("corkboard", make_corkboard), ("laptop", make_laptop),
+                     ("cutting_board", make_cutting_board), ("chair", make_chair),
+                     ("bookshelf", make_bookshelf)]:
+        fn().export(f"{out}/{name}.glb")

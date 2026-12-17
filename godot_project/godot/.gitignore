@@ -1,0 +1,9 @@
+# Godot cache and C# build output (regenerated automatically)
+.godot/
+.mono/
+bin/
+obj/
+*.translation
+export_presets.cfg
+# Recordings made with tools/record_intro.sh
+/recordings/

@@ -1,0 +1,384 @@
+[gd_scene load_steps=55 format=3]
+
+[ext_resource type="Script" path="res://scripts/Main.cs" id="e1"]
+[ext_resource type="PackedScene" path="res://scenes/paper_button.tscn" id="e2"]
+[ext_resource type="PackedScene" path="res://assets/models/desk.glb" id="e3"]
+[ext_resource type="PackedScene" path="res://assets/models/logbook.glb" id="e4"]
+[ext_resource type="PackedScene" path="res://assets/models/corkboard.glb" id="e5"]
+[ext_resource type="PackedScene" path="res://assets/models/laptop.glb" id="e6"]
+[ext_resource type="PackedScene" path="res://assets/models/cutting_board.glb" id="e7"]
+[ext_resource type="PackedScene" path="res://assets/models/chair.glb" id="e8"]
+[ext_resource type="PackedScene" path="res://assets/models/bookshelf.glb" id="e9"]
+[ext_resource type="Texture2D" path="res://assets/textures/floor.png" id="e10"]
+[ext_resource type="Texture2D" path="res://assets/textures/rug.png" id="e11"]
+[ext_resource type="Texture2D" path="res://assets/textures/window_view.png" id="e12"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_settings.svg" id="e13"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_log.svg" id="e14"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_custom.svg" id="e15"]
+[ext_resource type="FontFile" path="res://assets/fonts/AbrilFatface-Regular.ttf" id="e16"]
+[ext_resource type="FontFile" path="res://assets/fonts/Fraunces-Variable.ttf" id="e17"]
+[ext_resource type="FontFile" path="res://assets/fonts/Jost-Variable.ttf" id="e18"]
+
+[sub_resource type="Environment" id="Environment_1"]
+background_mode = 1
+background_color = Color(0.910, 0.851, 0.753, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0, 0, 0, 1)
+ambient_light_energy = 0.0
+tonemap_mode = 0
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
+albedo_texture = ExtResource("e10")
+uv1_scale = Vector3(2.5, 2, 1)
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_3"]
+size = Vector2(4.0, 3.2)
+material = SubResource("StandardMaterial3D_2")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4"]
+transparency = 2
+alpha_scissor_threshold = 0.5
+albedo_texture = ExtResource("e11")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_5"]
+size = Vector2(1.8, 1.575)
+material = SubResource("StandardMaterial3D_4")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_6"]
+albedo_color = Color(0.808, 0.420, 0.349, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_7"]
+size = Vector3(4.2, 0.95, 0.1)
+material = SubResource("StandardMaterial3D_6")
+
+[sub_resource type="BoxMesh" id="BoxMesh_8"]
+size = Vector3(4.2, 0.3500000000000001, 0.1)
+material = SubResource("StandardMaterial3D_6")
+
+[sub_resource type="BoxMesh" id="BoxMesh_9"]
+size = Vector3(0.9500000000000002, 1.3, 0.1)
+material = SubResource("StandardMaterial3D_6")
+
+[sub_resource type="BoxMesh" id="BoxMesh_10"]
+size = Vector3(0.9500000000000002, 1.3, 0.1)
+material = SubResource("StandardMaterial3D_6")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_11"]
+albedo_color = Color(0.663, 0.227, 0.220, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_12"]
+size = Vector3(0.1, 2.6, 3.2)
+material = SubResource("StandardMaterial3D_11")
+
+[sub_resource type="BoxMesh" id="BoxMesh_13"]
+size = Vector3(0.1, 2.6, 3.2)
+material = SubResource("StandardMaterial3D_11")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_14"]
+albedo_color = Color(0.451, 0.196, 0.188, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_15"]
+size = Vector3(4.2, 2.6, 0.1)
+material = SubResource("StandardMaterial3D_14")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_16"]
+albedo_color = Color(0.184, 0.463, 0.565, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_17"]
+size = Vector3(0.85, 2.0, 0.03)
+material = SubResource("StandardMaterial3D_16")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_18"]
+albedo_color = Color(0.851, 0.463, 0.533, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_19"]
+size = Vector3(0.28, 1.6, 0.05)
+material = SubResource("StandardMaterial3D_18")
+
+[sub_resource type="BoxMesh" id="BoxMesh_20"]
+size = Vector3(0.28, 1.6, 0.05)
+material = SubResource("StandardMaterial3D_18")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_21"]
+albedo_color = Color(0.961, 0.918, 0.831, 1)
+
+[sub_resource type="BoxMesh" id="BoxMesh_22"]
+size = Vector3(2.4, 0.06, 0.14)
+material = SubResource("StandardMaterial3D_21")
+
+[sub_resource type="BoxMesh" id="BoxMesh_23"]
+size = Vector3(2.4, 0.06, 0.2)
+material = SubResource("StandardMaterial3D_21")
+
+[sub_resource type="BoxMesh" id="BoxMesh_24"]
+size = Vector3(0.06, 1.3, 0.14)
+material = SubResource("StandardMaterial3D_21")
+
+[sub_resource type="BoxMesh" id="BoxMesh_25"]
+size = Vector3(0.06, 1.3, 0.14)
+material = SubResource("StandardMaterial3D_21")
+
+[sub_resource type="BoxMesh" id="BoxMesh_26"]
+size = Vector3(0.04, 1.3, 0.06)
+material = SubResource("StandardMaterial3D_21")
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_27"]
+shading_mode = 0
+albedo_texture = ExtResource("e12")
+
+[sub_resource type="QuadMesh" id="QuadMesh_28"]
+size = Vector2(2.5, 1.45)
+material = SubResource("StandardMaterial3D_27")
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_29"]
+bg_color = Color(0.663, 0.227, 0.220, 1)
+content_margin_left = 28.0
+content_margin_right = 28.0
+content_margin_top = 10.0
+content_margin_bottom = 12.0
+shadow_color = Color(0.161, 0.157, 0.165, 0.35)
+shadow_offset = Vector2(6, 6)
+
+[sub_resource type="LabelSettings" id="LabelSettings_30"]
+font = ExtResource("e18")
+font_size = 24
+font_color = Color(0.961, 0.918, 0.831, 1)
+
+[sub_resource type="LabelSettings" id="LabelSettings_31"]
+font = ExtResource("e16")
+font_size = 64
+font_color = Color(0.961, 0.918, 0.831, 1)
+
+[sub_resource type="LabelSettings" id="LabelSettings_32"]
+font = ExtResource("e16")
+font_size = 78
+font_color = Color(0.161, 0.157, 0.165, 1)
+
+[sub_resource type="LabelSettings" id="LabelSettings_33"]
+font = ExtResource("e16")
+font_size = 140
+font_color = Color(0.663, 0.227, 0.220, 1)
+shadow_size = 0
+shadow_color = Color(0.451, 0.196, 0.188, 1)
+shadow_offset = Vector2(5, 5)
+
+[sub_resource type="LabelSettings" id="LabelSettings_34"]
+font = ExtResource("e17")
+font_size = 34
+font_color = Color(0.451, 0.196, 0.188, 1)
+
+[sub_resource type="LabelSettings" id="LabelSettings_35"]
+font = ExtResource("e18")
+font_size = 32
+font_color = Color(0.161, 0.157, 0.165, 1)
+
+[sub_resource type="LabelSettings" id="LabelSettings_36"]
+font = ExtResource("e18")
+font_size = 30
+font_color = Color(0.651, 0.522, 0.467, 1)
+
+[node name="Main" type="Node3D"]
+script = ExtResource("e1")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.87524, 0.36522, -0.31713, 0, 0.65565, 0.75507, 0.48369, 0.66087, -0.57385, -1.5, 5, -3)
+light_color = Color(1.000, 0.957, 0.878, 1)
+shadow_enabled = true
+directional_shadow_mode = 0
+directional_shadow_max_distance = 20.0
+
+[node name="Camera" type="Camera3D" parent="."]
+current = true
+fov = 35.0
+
+[node name="CameraPoses" type="Node3D" parent="."]
+
+[node name="TopDown" type="Marker3D" parent="CameraPoses"]
+transform = Transform3D(1, 0, 0, 0, 6.1232e-17, 1, 0, -1, 6.1232e-17, 2, 10.5, 0.05)
+
+[node name="AboveChair" type="Marker3D" parent="CameraPoses"]
+transform = Transform3D(1, 0, 0, 0, 6.1232e-17, 1, 0, -1, 6.1232e-17, 0, 2.2, 0.35)
+
+[node name="DeskView" type="Marker3D" parent="CameraPoses"]
+transform = Transform3D(1, 0, -0, -0, 0.9327, 0.36065, 0, -0.36065, 0.9327, 0, 1.3, 0.2)
+
+[node name="Room" type="Node3D" parent="."]
+
+[node name="Floor" type="MeshInstance3D" parent="Room"]
+mesh = SubResource("PlaneMesh_3")
+
+[node name="Rug" type="MeshInstance3D" parent="Room"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.004, 0.35)
+mesh = SubResource("PlaneMesh_5")
+
+[node name="Walls" type="Node3D" parent="Room"]
+
+[node name="NorthBottom" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.475, -1.65)
+mesh = SubResource("BoxMesh_7")
+
+[node name="NorthTop" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.425, -1.65)
+mesh = SubResource("BoxMesh_8")
+
+[node name="NorthLeft" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.625, 1.6, -1.65)
+mesh = SubResource("BoxMesh_9")
+
+[node name="NorthRight" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.625, 1.6, -1.65)
+mesh = SubResource("BoxMesh_10")
+
+[node name="West" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.05, 1.3, 0)
+mesh = SubResource("BoxMesh_12")
+
+[node name="East" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2.05, 1.3, 0)
+mesh = SubResource("BoxMesh_13")
+
+[node name="South" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 1.65)
+mesh = SubResource("BoxMesh_15")
+
+[node name="Door" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1.585)
+mesh = SubResource("BoxMesh_17")
+
+[node name="Curtain_L" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.25, 1.7, -1.55)
+mesh = SubResource("BoxMesh_19")
+
+[node name="Curtain_R" type="MeshInstance3D" parent="Room/Walls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.25, 1.7, -1.55)
+mesh = SubResource("BoxMesh_20")
+
+[node name="Window" type="Node3D" parent="Room"]
+
+[node name="FrameTop" type="MeshInstance3D" parent="Room/Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, -1.65)
+mesh = SubResource("BoxMesh_22")
+
+[node name="FrameBottom" type="MeshInstance3D" parent="Room/Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, -1.62)
+mesh = SubResource("BoxMesh_23")
+
+[node name="FrameLeft" type="MeshInstance3D" parent="Room/Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.15, 1.6, -1.65)
+mesh = SubResource("BoxMesh_24")
+
+[node name="FrameRight" type="MeshInstance3D" parent="Room/Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.15, 1.6, -1.65)
+mesh = SubResource("BoxMesh_25")
+
+[node name="Mullion" type="MeshInstance3D" parent="Room/Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -1.65)
+mesh = SubResource("BoxMesh_26")
+
+[node name="View" type="MeshInstance3D" parent="Room/Window"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -1.685)
+mesh = SubResource("QuadMesh_28")
+
+[node name="Desk" type="Node3D" parent="Room" instance=ExtResource("e3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.18)
+
+[node name="Laptop" type="Node3D" parent="Room" instance=ExtResource("e6")]
+transform = Transform3D(0.99281, 0, 0.11971, 0, 1, 0, -0.11971, 0, 0.99281, -0.5, 0.74, -1.23)
+
+[node name="Logbook" type="Node3D" parent="Room" instance=ExtResource("e4")]
+transform = Transform3D(0.98384, 0, -0.17903, 0, 1, 0, 0.17903, 0, 0.98384, 0, 0.74, -1.1)
+
+[node name="CuttingBoard" type="Node3D" parent="Room" instance=ExtResource("e7")]
+transform = Transform3D(0.9982, 0, -0.059964, 0, 1, 0, 0.059964, 0, 0.9982, 0.5, 0.74, -1.2)
+
+[node name="Chair" type="Node3D" parent="Room" instance=ExtResource("e8")]
+transform = Transform3D(0.98877, 0, 0.14944, 0, 1, 0, -0.14944, 0, 0.98877, 0, 0, 0.4)
+
+[node name="Corkboard" type="Node3D" parent="Room" instance=ExtResource("e5")]
+transform = Transform3D(6.1232e-17, 0, 1, 0, 1, 0, -1, 0, 6.1232e-17, -1.98, 1.45, 0.1)
+
+[node name="Bookshelf" type="Node3D" parent="Room" instance=ExtResource("e9")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.82, 0, 0.25)
+
+[node name="Menu" type="Node3D" parent="."]
+
+[node name="Settings" parent="Menu" instance=ExtResource("e2")]
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, -0.5, 1.06, -1.23)
+Id = "settings"
+Title = "Settings"
+PaperTexture = ExtResource("e13")
+
+[node name="Log" parent="Menu" instance=ExtResource("e2")]
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0, 1.03, -1.1)
+Id = "log"
+Title = "Log"
+PaperTexture = ExtResource("e14")
+
+[node name="Custom" parent="Menu" instance=ExtResource("e2")]
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0.5, 1.06, -1.2)
+Id = "custom"
+Title = "Custom"
+PaperTexture = ExtResource("e15")
+
+[node name="UI" type="CanvasLayer" parent="."]
+
+[node name="DateTag" type="PanelContainer" parent="UI"]
+offset_left = 70.0
+offset_top = 60.0
+rotation = -0.07
+theme_override_styles/panel = SubResource("StyleBoxFlat_29")
+
+[node name="VBox" type="VBoxContainer" parent="UI/DateTag"]
+theme_override_constants/separation = -6
+
+[node name="Today" type="Label" parent="UI/DateTag/VBox"]
+text = "TODAY"
+label_settings = SubResource("LabelSettings_30")
+horizontal_alignment = 1
+
+[node name="Date" type="Label" parent="UI/DateTag/VBox"]
+text = "DEC 17"
+label_settings = SubResource("LabelSettings_31")
+horizontal_alignment = 1
+
+[node name="TitleCard" type="VBoxContainer" parent="UI"]
+anchor_left = 0.56
+anchor_top = 0.18
+anchor_right = 0.97
+anchor_bottom = 0.78
+alignment = 1
+theme_override_constants/separation = 4
+
+[node name="My" type="Label" parent="UI/TitleCard"]
+text = "My Engineering"
+label_settings = SubResource("LabelSettings_32")
+horizontal_alignment = 1
+
+[node name="Logbook" type="Label" parent="UI/TitleCard"]
+text = "LOGBOOK"
+label_settings = SubResource("LabelSettings_33")
+horizontal_alignment = 1
+
+[node name="Tagline" type="Label" parent="UI/TitleCard"]
+text = "Every session is a trip toward a new achievement"
+label_settings = SubResource("LabelSettings_34")
+horizontal_alignment = 1
+autowrap_mode = 3
+custom_minimum_size = Vector2(500, 0)
+
+[node name="By" type="Label" parent="UI/TitleCard"]
+text = "BY: MAURICIO"
+label_settings = SubResource("LabelSettings_35")
+horizontal_alignment = 1
+
+[node name="PressToStart" type="Label" parent="UI"]
+anchor_left = 0.56
+anchor_top = 0.86
+anchor_right = 0.97
+anchor_bottom = 0.92
+text = "PRESS ANY KEY TO START"
+label_settings = SubResource("LabelSettings_36")
+horizontal_alignment = 1
