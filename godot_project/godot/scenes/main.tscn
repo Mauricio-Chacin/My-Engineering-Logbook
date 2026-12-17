@@ -1,4 +1,4 @@
-[gd_scene load_steps=55 format=3]
+[gd_scene load_steps=60 format=3]
 
 [ext_resource type="Script" path="res://scripts/Main.cs" id="e1"]
 [ext_resource type="PackedScene" path="res://scenes/paper_button.tscn" id="e2"]
@@ -9,15 +9,19 @@
 [ext_resource type="PackedScene" path="res://assets/models/cutting_board.glb" id="e7"]
 [ext_resource type="PackedScene" path="res://assets/models/chair.glb" id="e8"]
 [ext_resource type="PackedScene" path="res://assets/models/bookshelf.glb" id="e9"]
-[ext_resource type="Texture2D" path="res://assets/textures/floor.png" id="e10"]
-[ext_resource type="Texture2D" path="res://assets/textures/rug.png" id="e11"]
-[ext_resource type="Texture2D" path="res://assets/textures/window_view.png" id="e12"]
-[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_settings.svg" id="e13"]
-[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_log.svg" id="e14"]
-[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_custom.svg" id="e15"]
-[ext_resource type="FontFile" path="res://assets/fonts/AbrilFatface-Regular.ttf" id="e16"]
-[ext_resource type="FontFile" path="res://assets/fonts/Fraunces-Variable.ttf" id="e17"]
-[ext_resource type="FontFile" path="res://assets/fonts/Jost-Variable.ttf" id="e18"]
+[ext_resource type="PackedScene" path="res://assets/models/plant.glb" id="e10"]
+[ext_resource type="Texture2D" path="res://assets/textures/floor.png" id="e11"]
+[ext_resource type="Texture2D" path="res://assets/textures/rug.png" id="e12"]
+[ext_resource type="Texture2D" path="res://assets/textures/window_view.png" id="e13"]
+[ext_resource type="Texture2D" path="res://assets/textures/paper.png" id="e14"]
+[ext_resource type="Texture2D" path="res://assets/textures/stamp.png" id="e15"]
+[ext_resource type="Texture2D" path="res://assets/textures/date_stamp.png" id="e16"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_settings.svg" id="e17"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_log.svg" id="e18"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_custom.svg" id="e19"]
+[ext_resource type="FontFile" path="res://assets/fonts/AbrilFatface-Regular.ttf" id="e20"]
+[ext_resource type="FontFile" path="res://assets/fonts/Fraunces-Variable.ttf" id="e21"]
+[ext_resource type="FontFile" path="res://assets/fonts/Jost-Variable.ttf" id="e22"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -28,7 +32,7 @@ ambient_light_energy = 0.0
 tonemap_mode = 0
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_2"]
-albedo_texture = ExtResource("e10")
+albedo_texture = ExtResource("e11")
 uv1_scale = Vector3(2.5, 2, 1)
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_3"]
@@ -38,7 +42,7 @@ material = SubResource("StandardMaterial3D_2")
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_4"]
 transparency = 2
 alpha_scissor_threshold = 0.5
-albedo_texture = ExtResource("e11")
+albedo_texture = ExtResource("e12")
 
 [sub_resource type="PlaneMesh" id="PlaneMesh_5"]
 size = Vector2(1.8, 1.575)
@@ -124,56 +128,56 @@ material = SubResource("StandardMaterial3D_21")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_27"]
 shading_mode = 0
-albedo_texture = ExtResource("e12")
+albedo_texture = ExtResource("e13")
 
 [sub_resource type="QuadMesh" id="QuadMesh_28"]
 size = Vector2(2.5, 1.45)
 material = SubResource("StandardMaterial3D_27")
 
-[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_29"]
-bg_color = Color(0.663, 0.227, 0.220, 1)
-content_margin_left = 28.0
-content_margin_right = 28.0
-content_margin_top = 10.0
-content_margin_bottom = 12.0
-shadow_color = Color(0.161, 0.157, 0.165, 0.35)
-shadow_offset = Vector2(6, 6)
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_29"]
+shading_mode = 0
+albedo_texture = ExtResource("e14")
+uv1_scale = Vector3(13, 13, 1)
 
-[sub_resource type="LabelSettings" id="LabelSettings_30"]
-font = ExtResource("e18")
-font_size = 24
-font_color = Color(0.961, 0.918, 0.831, 1)
+[sub_resource type="PlaneMesh" id="PlaneMesh_30"]
+size = Vector2(40, 40)
+material = SubResource("StandardMaterial3D_29")
 
 [sub_resource type="LabelSettings" id="LabelSettings_31"]
-font = ExtResource("e16")
-font_size = 64
-font_color = Color(0.961, 0.918, 0.831, 1)
+font = ExtResource("e22")
+font_size = 22
+font_color = Color(0.663, 0.227, 0.220, 1)
 
 [sub_resource type="LabelSettings" id="LabelSettings_32"]
-font = ExtResource("e16")
+font = ExtResource("e20")
+font_size = 60
+font_color = Color(0.663, 0.227, 0.220, 1)
+
+[sub_resource type="LabelSettings" id="LabelSettings_33"]
+font = ExtResource("e20")
 font_size = 78
 font_color = Color(0.161, 0.157, 0.165, 1)
 
-[sub_resource type="LabelSettings" id="LabelSettings_33"]
-font = ExtResource("e16")
+[sub_resource type="LabelSettings" id="LabelSettings_34"]
+font = ExtResource("e20")
 font_size = 140
 font_color = Color(0.663, 0.227, 0.220, 1)
 shadow_size = 0
 shadow_color = Color(0.451, 0.196, 0.188, 1)
 shadow_offset = Vector2(5, 5)
 
-[sub_resource type="LabelSettings" id="LabelSettings_34"]
-font = ExtResource("e17")
+[sub_resource type="LabelSettings" id="LabelSettings_35"]
+font = ExtResource("e21")
 font_size = 34
 font_color = Color(0.451, 0.196, 0.188, 1)
 
-[sub_resource type="LabelSettings" id="LabelSettings_35"]
-font = ExtResource("e18")
+[sub_resource type="LabelSettings" id="LabelSettings_36"]
+font = ExtResource("e22")
 font_size = 32
 font_color = Color(0.161, 0.157, 0.165, 1)
 
-[sub_resource type="LabelSettings" id="LabelSettings_36"]
-font = ExtResource("e18")
+[sub_resource type="LabelSettings" id="LabelSettings_37"]
+font = ExtResource("e22")
 font_size = 30
 font_color = Color(0.651, 0.522, 0.467, 1)
 
@@ -282,7 +286,7 @@ mesh = SubResource("BoxMesh_26")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.6, -1.685)
 mesh = SubResource("QuadMesh_28")
 
-[node name="Desk" type="Node3D" parent="Room" instance=ExtResource("e3")]
+[node name="Desk" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e3")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.18)
 
 [node name="Laptop" type="Node3D" parent="Room" instance=ExtResource("e6")]
@@ -294,91 +298,133 @@ transform = Transform3D(0.98384, 0, -0.17903, 0, 1, 0, 0.17903, 0, 0.98384, 0, 0
 [node name="CuttingBoard" type="Node3D" parent="Room" instance=ExtResource("e7")]
 transform = Transform3D(0.9982, 0, -0.059964, 0, 1, 0, 0.059964, 0, 0.9982, 0.5, 0.74, -1.2)
 
-[node name="Chair" type="Node3D" parent="Room" instance=ExtResource("e8")]
+[node name="Chair" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e8")]
 transform = Transform3D(0.98877, 0, 0.14944, 0, 1, 0, -0.14944, 0, 0.98877, 0, 0, 0.4)
 
 [node name="Corkboard" type="Node3D" parent="Room" instance=ExtResource("e5")]
 transform = Transform3D(6.1232e-17, 0, 1, 0, 1, 0, -1, 0, 6.1232e-17, -1.98, 1.45, 0.1)
 
-[node name="Bookshelf" type="Node3D" parent="Room" instance=ExtResource("e9")]
+[node name="Bookshelf" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e9")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.82, 0, 0.25)
+
+[node name="Plant1" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e10")]
+transform = Transform3D(0.95534, 0, 0.29552, 0, 1, 0, -0.29552, 0, 0.95534, -1.7, 0, -1.3)
+
+[node name="Plant2" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e10")]
+transform = Transform3D(0.41671, 0, 1.0718, 0, 1.15, 0, -1.0718, 0, 0.41671, 1.65, 0, 1.3)
+
+[node name="Plant3" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e10")]
+transform = Transform3D(-0.33292, 0, 0.72744, 0, 0.8, 0, -0.72744, 0, -0.33292, -1.65, 0, 1.25)
 
 [node name="Menu" type="Node3D" parent="."]
 
 [node name="Settings" parent="Menu" instance=ExtResource("e2")]
-transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, -0.5, 1.06, -1.23)
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, -0.5, 1, -1.23)
 Id = "settings"
 Title = "Settings"
-PaperTexture = ExtResource("e13")
+PaperTexture = ExtResource("e17")
 
 [node name="Log" parent="Menu" instance=ExtResource("e2")]
-transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0, 1.03, -1.1)
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0, 0.9, -1.1)
 Id = "log"
 Title = "Log"
-PaperTexture = ExtResource("e14")
+PaperTexture = ExtResource("e18")
 
 [node name="Custom" parent="Menu" instance=ExtResource("e2")]
-transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0.5, 1.06, -1.2)
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0.5, 0.9, -1.2)
 Id = "custom"
 Title = "Custom"
-PaperTexture = ExtResource("e15")
+PaperTexture = ExtResource("e19")
+
+[node name="PostcardPaper" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, 0)
+mesh = SubResource("PlaneMesh_30")
 
 [node name="UI" type="CanvasLayer" parent="."]
 
-[node name="DateTag" type="PanelContainer" parent="UI"]
-offset_left = 70.0
-offset_top = 60.0
-rotation = -0.07
-theme_override_styles/panel = SubResource("StyleBoxFlat_29")
+[node name="RoomCover" type="TextureRect" parent="UI"]
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+texture = ExtResource("e14")
+stretch_mode = 1
+
+[node name="DateTag" type="TextureRect" parent="UI"]
+offset_left = 10.0
+offset_top = 70.0
+offset_right = 280.0
+offset_bottom = 250.0
+rotation = -0.1
+pivot_offset = Vector2(135, 90)
+texture = ExtResource("e16")
+expand_mode = 1
 
 [node name="VBox" type="VBoxContainer" parent="UI/DateTag"]
-theme_override_constants/separation = -6
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_right = -8.0
+offset_bottom = -8.0
+alignment = 1
+theme_override_constants/separation = -8
 
 [node name="Today" type="Label" parent="UI/DateTag/VBox"]
 text = "TODAY"
-label_settings = SubResource("LabelSettings_30")
+label_settings = SubResource("LabelSettings_31")
 horizontal_alignment = 1
 
 [node name="Date" type="Label" parent="UI/DateTag/VBox"]
 text = "DEC 17"
-label_settings = SubResource("LabelSettings_31")
+label_settings = SubResource("LabelSettings_32")
 horizontal_alignment = 1
+
+[node name="Stamp" type="TextureRect" parent="UI"]
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -290.0
+offset_top = 40.0
+offset_right = -60.0
+offset_bottom = 316.0
+rotation = 0.06
+texture = ExtResource("e15")
+expand_mode = 1
 
 [node name="TitleCard" type="VBoxContainer" parent="UI"]
 anchor_left = 0.56
-anchor_top = 0.18
+anchor_top = 0.26
 anchor_right = 0.97
-anchor_bottom = 0.78
+anchor_bottom = 0.84
 alignment = 1
 theme_override_constants/separation = 4
 
 [node name="My" type="Label" parent="UI/TitleCard"]
 text = "My Engineering"
-label_settings = SubResource("LabelSettings_32")
+label_settings = SubResource("LabelSettings_33")
 horizontal_alignment = 1
 
 [node name="Logbook" type="Label" parent="UI/TitleCard"]
 text = "LOGBOOK"
-label_settings = SubResource("LabelSettings_33")
+label_settings = SubResource("LabelSettings_34")
 horizontal_alignment = 1
 
 [node name="Tagline" type="Label" parent="UI/TitleCard"]
 text = "Every session is a trip toward a new achievement"
-label_settings = SubResource("LabelSettings_34")
+label_settings = SubResource("LabelSettings_35")
 horizontal_alignment = 1
 autowrap_mode = 3
 custom_minimum_size = Vector2(500, 0)
 
 [node name="By" type="Label" parent="UI/TitleCard"]
 text = "BY: MAURICIO"
-label_settings = SubResource("LabelSettings_35")
+label_settings = SubResource("LabelSettings_36")
 horizontal_alignment = 1
 
 [node name="PressToStart" type="Label" parent="UI"]
 anchor_left = 0.56
-anchor_top = 0.86
+anchor_top = 0.87
 anchor_right = 0.97
-anchor_bottom = 0.92
-text = "PRESS ANY KEY TO START"
-label_settings = SubResource("LabelSettings_36")
+anchor_bottom = 0.93
+text = "—  PRESS ANY KEY TO START  —"
+label_settings = SubResource("LabelSettings_37")
 horizontal_alignment = 1

@@ -5,8 +5,9 @@ namespace MyEngineeringLogbook;
 
 /// <summary>
 /// Runs the start-up sequence of the app:
-///   1. Room only (top-down camera) for <see cref="RoomOnlySeconds"/>.
-///   2. Title card fades in beside the room, then "Press to start".
+///   1. Blank postcard paper for <see cref="BlankSeconds"/>.
+///   2. Room, title, date and stamp fade in TOGETHER (done at about 2 s),
+///      then "Press any key to start" appears.
 ///   3. On any key / click: camera glides from top-down to the chair (front view).
 ///   4. The three paper buttons pop in over the laptop, logbook and cutting board.
 ///
@@ -17,13 +18,14 @@ public partial class Main : Node3D
 {
     private enum State { RoomOnly, WaitingForStart, MovingToDesk, AtDesk }
 
-    [Export] public float RoomOnlySeconds = 2.0f;
+    [Export] public float BlankSeconds = 1.0f;
+    [Export] public float FadeInSeconds = 1.0f;
     [Export] public float CameraMoveSeconds = 2.6f;
 
     private State _state = State.RoomOnly;
     private Camera3D _camera;
     private Marker3D _topDown, _aboveChair, _deskView;   // empty nodes that only hold a camera pose
-    private Control _titleCard, _dateTag, _pressToStart;
+    private Control _titleCard, _dateTag, _stamp, _roomCover, _pressToStart;
     private PaperButton[] _buttons;
     private Tween _pulse;
 
@@ -41,6 +43,8 @@ public partial class Main : Node3D
         _deskView = GetNode<Marker3D>("CameraPoses/DeskView");
         _titleCard = GetNode<Control>("UI/TitleCard");
         _dateTag = GetNode<Control>("UI/DateTag");
+        _stamp = GetNode<Control>("UI/Stamp");
+        _roomCover = GetNode<Control>("UI/RoomCover");
         _pressToStart = GetNode<Control>("UI/PressToStart");
         _buttons = new[]
         {
@@ -57,17 +61,21 @@ public partial class Main : Node3D
         // Today's date, e.g. "DEC 17". Uses the computer's clock and language.
         GetNode<Label>("UI/DateTag/VBox/Date").Text = DateTime.Now.ToString("MMM d").ToUpper();
 
-        // Start: camera on top, all text invisible (alpha 0 through Modulate).
+        // Start: camera on top. The paper "RoomCover" hides the 3D room and all
+        // the text is invisible (alpha 0 through Modulate).
         _camera.GlobalTransform = _topDown.GlobalTransform;
         _camera.Fov = 35f;
-        _titleCard.Modulate = Colors.Transparent;
-        _pressToStart.Modulate = Colors.Transparent;
+        foreach (Control c in new[] { _titleCard, _dateTag, _stamp, _pressToStart })
+            c.Modulate = Colors.Transparent;
 
         // The sequence below is a Tween: a timeline of property changes.
-        // Each Tween... call runs after the previous one (one after another).
+        // Steps run one after another, except inside the Parallel() block.
         Tween intro = CreateTween();
-        intro.TweenInterval(RoomOnlySeconds);
-        intro.TweenProperty(_titleCard, "modulate", Colors.White, 0.9f);
+        intro.TweenInterval(BlankSeconds);
+        intro.TweenProperty(_roomCover, "modulate:a", 0f, FadeInSeconds);       // room appears...
+        intro.Parallel().TweenProperty(_titleCard, "modulate", Colors.White, FadeInSeconds); // ...with the title
+        intro.Parallel().TweenProperty(_dateTag, "modulate", Colors.White, FadeInSeconds);
+        intro.Parallel().TweenProperty(_stamp, "modulate", Colors.White, FadeInSeconds);
         intro.TweenProperty(_pressToStart, "modulate", Colors.White, 0.5f);
         intro.TweenCallback(Callable.From(OnReadyToStart));
     }
@@ -109,6 +117,7 @@ public partial class Main : Node3D
         fade.TweenProperty(_titleCard, "modulate:a", 0f, 0.4f);
         fade.TweenProperty(_pressToStart, "modulate:a", 0f, 0.3f);
         fade.TweenProperty(_dateTag, "modulate:a", 0f, 0.4f);
+        fade.TweenProperty(_stamp, "modulate:a", 0f, 0.4f);
 
         // Glide the camera in two moves, like someone walking in and sitting down:
         //   A) drop straight down from the sky to just above the chair, still

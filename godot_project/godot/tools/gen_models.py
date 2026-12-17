@@ -107,46 +107,101 @@ def beam(p0, p1, thickness):
 
 
 # --- Model assembly ----------------------------------------------------------
+GRID, CELL = 8, 32          # color atlas: 8 x 8 swatches of 32 px = 256 x 256 px
+
+
+def outline_hull(mesh, width):
+    """Inverted-hull outline: a copy of the part pushed outward by `width` with
+    its faces flipped. The renderer then only draws the rim that sticks out
+    behind the object, which reads as an ink outline."""
+    m = mesh.copy()
+    m.merge_vertices()
+    fn = m.face_normals
+    out = m.vertices.copy()
+    for vi, faces in enumerate(m.vertex_faces):
+        normals = []
+        for f in faces[faces >= 0]:          # distinct planes touching this vertex
+            if all(np.dot(fn[f], n) < 0.95 for n in normals):
+                normals.append(fn[f])
+        # offset d with d . n = width for every plane -> every face moves out by width
+        A = np.array(normals)
+        d, *_ = np.linalg.lstsq(A, np.full(len(A), width), rcond=None)
+        out[vi] += d
+    return trimesh.Trimesh(out, m.faces[:, ::-1], process=False)
+
+
 class Model:
-    """Collects parts per color, then writes one merged mesh per color."""
+    """Collects parts, then writes ONE textured mesh (+ an outline mesh).
 
-    def __init__(self):
-        self.parts = {}
+    UV texture atlas: every color used by the model becomes a small square
+    (swatch) in a 256 x 256 texture, and each face's UVs point at its swatch.
+    The model then needs a single material and a single draw call, and it can
+    be recolored later just by editing or swapping that texture.
+    """
 
-    def add(self, color, mesh):
-        self.parts.setdefault(color, []).append(mesh)
+    def __init__(self, outline=0.004):
+        self.parts = []          # (color, mesh)
+        self.hulls = []
+        self.outline = outline
 
-    def export(self, path):
-        scene = trimesh.Scene()
-        tris = 0
-        for color, meshes in self.parts.items():
-            m = trimesh.util.concatenate(meshes)
+    def add(self, color, mesh, outline=False):
+        self.parts.append((color, mesh))
+        if outline and self.outline > 0:
+            self.hulls.append(outline_hull(mesh, self.outline))
+
+    def export(self, path, atlas_dir=None):
+        from PIL import Image
+        colors = list(dict.fromkeys(c for c, _ in self.parts))
+        assert len(colors) <= GRID * GRID
+        atlas = Image.new("RGB", (GRID * CELL, GRID * CELL), PAL["ink"])
+        meshes = []
+        for i, color in enumerate(colors):
+            cx, cy = i % GRID, i // GRID
+            atlas.paste(PAL[color], (cx * CELL, cy * CELL, (cx + 1) * CELL, (cy + 1) * CELL))
+            m = trimesh.util.concatenate([mesh for c, mesh in self.parts if c == color])
             m.unmerge_vertices()   # one normal per face = crisp, flat low-poly look
-            mat = PBRMaterial(name=color, baseColorFactor=rgba(color),
-                              metallicFactor=0.0, roughnessFactor=1.0)
-            m.visual = trimesh.visual.TextureVisuals(material=mat)
-            scene.add_geometry(m, node_name=color, geom_name=color)
-            tris += len(m.faces)
+            # glTF UV origin is top-left; point every vertex at the swatch center.
+            uv = np.tile([(cx + 0.5) / GRID, 1 - (cy + 0.5) / GRID], (len(m.vertices), 1))
+            m.visual = trimesh.visual.TextureVisuals(uv=uv)
+            meshes.append(m)
+        body = trimesh.util.concatenate(meshes)
+        body.visual = trimesh.visual.TextureVisuals(
+            uv=body.visual.uv,
+            material=PBRMaterial(name="atlas", baseColorTexture=atlas,
+                                 metallicFactor=0.0, roughnessFactor=1.0))
+        scene = trimesh.Scene()
+        scene.add_geometry(body, node_name="body", geom_name="body")
+        tris = len(body.faces)
+        if self.hulls:
+            hull = trimesh.util.concatenate(self.hulls)
+            hull.unmerge_vertices()
+            # Named "outline": ToonMaterials.cs gives it the flat ink material.
+            hull.visual = trimesh.visual.TextureVisuals(material=PBRMaterial(
+                name="outline", baseColorFactor=rgba("ink")))
+            scene.add_geometry(hull, node_name="outline", geom_name="outline")
+            tris += len(hull.faces)
         scene.export(path, include_normals=True)
-        print(f"{path}: {len(self.parts)} meshes, {tris} triangles")
+        if atlas_dir:
+            atlas.save(f"{atlas_dir}/{path.split('/')[-1][:-4]}_atlas.png")
+        print(f"{path}: {len(colors)} colors, {tris} triangles")
 
 
 def make_desk():
     """Standing desk with a hanging drawer and a height keypad."""
-    m = Model()
+    m = Model(outline=0.006)
     W, D, H, T = 1.60, 0.75, 0.74, 0.04       # top width, depth, height, thickness
-    m.add("sand", prism(rounded_rect(W, D, 0.03, 2), H - T, H))
+    m.add("sand", prism(rounded_rect(W, D, 0.03, 2), H - T, H), outline=True)
     m.add("wood_dark", prism(rounded_rect(W - 0.01, D - 0.01, 0.03, 2), H - T - 0.008, H - T))
     for sx in (-1, 1):
         x = sx * (W / 2 - 0.18)
-        m.add("ink", box((0.09, 0.40, 0.06), (x, 0.24, 0)))           # lower column
-        m.add("smoke", box((0.075, 0.32, 0.05), (x, H - T - 0.17, 0)))  # upper column
-        m.add("ink", box((0.07, 0.04, D - 0.05), (x, 0.02, 0)))         # foot
+        m.add("ink", box((0.09, 0.40, 0.06), (x, 0.24, 0)), outline=True)           # lower column
+        m.add("smoke", box((0.075, 0.32, 0.05), (x, H - T - 0.17, 0)), outline=True)  # upper column
+        m.add("ink", box((0.07, 0.04, D - 0.05), (x, 0.02, 0)), outline=True)         # foot
         m.add("ink", box((0.08, 0.03, D - 0.12), (x, H - T - 0.03, 0)))  # top bracket
-    m.add("ink", box((W - 0.42, 0.05, 0.05), (0, H - T - 0.06, -0.12)))  # crossbar
+    m.add("ink", box((W - 0.42, 0.05, 0.05), (0, H - T - 0.06, -0.12)), outline=True)  # crossbar
     # Drawer under the top, right of center (as in the sketch).
     dx, dw = 0.30, 0.48
-    m.add("taupe", box((dw, 0.10, D - 0.15), (dx, H - T - 0.06, -0.03)))
+    m.add("taupe", box((dw, 0.10, D - 0.15), (dx, H - T - 0.06, -0.03)), outline=True)
     m.add("sand", box((dw - 0.02, 0.085, 0.015), (dx, H - T - 0.06, D / 2 - 0.10)))
     m.add("ink", box((0.16, 0.014, 0.02), (dx, H - T - 0.055, D / 2 - 0.085)))
     # Height keypad (the "oooo" panel), front-left under the top.
@@ -159,16 +214,16 @@ def make_desk():
 
 def make_logbook():
     """Black hardcover pocket notebook, elastic band, ribbon (A5-ish)."""
-    m = Model()
+    m = Model(outline=0.0015)
     w, d = 0.15, 0.21       # x: width (spine at -x), z: height of the page
     cover_t, block_t = 0.003, 0.016
     r = 0.012
     # Covers (rounded) and spine.
-    m.add("ink", prism(rounded_rect(w, d, r, 3), 0, cover_t))
-    m.add("ink", prism(rounded_rect(w, d, r, 3), cover_t + block_t, 2 * cover_t + block_t))
-    m.add("ink", box((0.006, block_t + 2 * cover_t, d - 0.004), (-w / 2 + 0.003, cover_t + block_t / 2, 0)))
+    m.add("ink", prism(rounded_rect(w, d, r, 3), 0, cover_t), outline=True)
+    m.add("ink", prism(rounded_rect(w, d, r, 3), cover_t + block_t, 2 * cover_t + block_t), outline=True)
+    m.add("ink", box((0.006, block_t + 2 * cover_t, d - 0.004), (-w / 2 + 0.003, cover_t + block_t / 2, 0)), outline=True)
     # Page block, inset from the cover edges.
-    m.add("snow", prism(rounded_rect(w - 0.012, d - 0.008, r * 0.7, 3, cx=0.002), cover_t, cover_t + block_t))
+    m.add("snow", prism(rounded_rect(w - 0.012, d - 0.008, r * 0.7, 3, cx=0.002), cover_t, cover_t + block_t), outline=True)
     # Elastic band wraps the book vertically, near the open edge.
     bx = w / 2 - 0.022
     tt = 2 * cover_t + block_t
@@ -184,9 +239,9 @@ def make_logbook():
 def make_corkboard():
     """Cork board: frame, photos linked by string, two pinned logbook pages.
     The board stands in the XY plane, its face toward +Z."""
-    m = Model()
+    m = Model(outline=0.004)
     W, H, T = 1.30, 0.85, 0.03
-    m.add("wood_dark", box((W, H, T), (0, 0, 0)))
+    m.add("wood_dark", box((W, H, T), (0, 0, 0)), outline=True)
     m.add("cork", box((W - 0.08, H - 0.08, 0.01), (0, 0, T / 2 + 0.002)))
     z0 = T / 2 + 0.008
 
@@ -197,7 +252,7 @@ def make_corkboard():
         for part in (p, img):
             part.apply_transform(rot)
             part.apply_translation((x, y, z0))
-        m.add("snow", p)
+        m.add("snow", p, outline=True)
         m.add(color, img)
 
     def pin(x, y):
@@ -213,7 +268,7 @@ def make_corkboard():
         for color, part in parts:
             part.apply_transform(rot)
             part.apply_translation((x, y, z0))
-            m.add(color, part)
+            m.add(color, part, outline=(color == "paper"))
 
     photos = [(-0.45, 0.22, "sky", -4), (-0.15, 0.05, "fern", 3),
               (0.12, 0.25, "coral", -2), (0.42, 0.10, "teal", 5)]
@@ -233,8 +288,8 @@ def make_corkboard():
 
 # Placeholders (simple stand-ins until they get proper models) --------------
 def make_laptop():
-    m = Model()
-    m.add("smoke", prism(rounded_rect(0.32, 0.22, 0.01, 2), 0, 0.012))
+    m = Model(outline=0.002)
+    m.add("smoke", prism(rounded_rect(0.32, 0.22, 0.01, 2), 0, 0.012), outline=True)
     m.add("ink", box((0.27, 0.002, 0.10), (0, 0.013, -0.03)))       # keyboard
     m.add("taupe", box((0.09, 0.002, 0.05), (0, 0.013, 0.06)))      # trackpad
     lid = trimesh.util.concatenate([box((0.32, 0.21, 0.008), (0, 0.105, 0))])
@@ -243,14 +298,14 @@ def make_laptop():
     for part in (lid, screen):
         part.apply_transform(rot)
         part.apply_translation((0, 0.012, -0.11))
-    m.add("smoke", lid)
+    m.add("smoke", lid, outline=True)
     m.add("sky", screen)
     return m
 
 
 def make_cutting_board():
-    m = Model()
-    m.add("fern", prism(rounded_rect(0.45, 0.30, 0.01, 2), 0, 0.004))
+    m = Model(outline=0.002)
+    m.add("fern", prism(rounded_rect(0.45, 0.30, 0.01, 2), 0, 0.004), outline=True)
     for i in range(1, 9):
         m.add("moss", box((0.002, 0.001, 0.28), (-0.225 + i * 0.05, 0.0045, 0)))
     for i in range(1, 6):
@@ -261,31 +316,31 @@ def make_cutting_board():
 
 
 def make_chair():
-    m = Model()
+    m = Model(outline=0.005)
     m.add("ink", cylinder(0.03, 0.40, (0, 0.25, 0), 6))
     for i in range(5):
         a = i * 2 * math.pi / 5
         m.add("ink", beam((0, 0.05, 0), (0.28 * math.cos(a), 0.04, 0.28 * math.sin(a)), 0.035))
-    m.add("teal", prism(rounded_rect(0.48, 0.46, 0.06, 2), 0.45, 0.53))
-    m.add("teal", box((0.46, 0.50, 0.06), (0, 0.80, 0.22)))
+    m.add("teal", prism(rounded_rect(0.48, 0.46, 0.06, 2), 0.45, 0.53), outline=True)
+    m.add("teal", box((0.46, 0.50, 0.06), (0, 0.80, 0.22)), outline=True)
     m.add("ink", box((0.05, 0.03, 0.30), (-0.26, 0.68, 0.02)))
     m.add("ink", box((0.05, 0.03, 0.30), (0.26, 0.68, 0.02)))
     return m
 
 
 def make_bookshelf():
-    m = Model()
+    m = Model(outline=0.006)
     W, H, D = 0.35, 1.9, 1.1      # deep along Z: it stands against the right wall
-    m.add("sand", box((W, 0.03, D), (0, 0.015, 0)))
-    m.add("sand", box((W, 0.03, D), (0, H - 0.015, 0)))
-    m.add("sand", box((W, H, 0.03), (0, H / 2, -D / 2 + 0.015)))
-    m.add("sand", box((W, H, 0.03), (0, H / 2, D / 2 - 0.015)))
-    m.add("wood_dark", box((0.02, H, D), (0.16, H / 2, 0)))
-    colors = ["red", "sky", "moss", "coral", "snow", "teal", "pink", "fern"]
+    m.add("teal", box((W, 0.03, D), (0, 0.015, 0)), outline=True)
+    m.add("teal", box((W, 0.03, D), (0, H - 0.015, 0)), outline=True)
+    m.add("teal", box((W, H, 0.03), (0, H / 2, -D / 2 + 0.015)), outline=True)
+    m.add("teal", box((W, H, 0.03), (0, H / 2, D / 2 - 0.015)), outline=True)
+    m.add("wood_dark", box((0.02, H, D), (0.16, H / 2, 0)), outline=True)
+    colors = ["red", "sky", "moss", "coral", "snow", "sand", "pink", "paper"]
     rng = np.random.default_rng(7)
     for s in range(5):
         y = 0.03 + s * 0.37
-        m.add("sand", box((W, 0.025, D), (0, y, 0)))
+        m.add("teal", box((W, 0.025, D), (0, y, 0)))
         z = -D / 2 + 0.05
         while z < D / 2 - 0.08:
             t = rng.uniform(0.025, 0.05)
@@ -295,10 +350,59 @@ def make_bookshelf():
     return m
 
 
+def make_logbook_open():
+    """The same logbook lying open (for the Log screen later).
+    Spine along Z at x = 0; each half rises slightly toward the spine."""
+    m = Model(outline=0.0015)
+    w, d, cover_t, half_t = 0.15, 0.21, 0.003, 0.008
+    for side in (-1, 1):
+        tilt = trimesh.transformations.rotation_matrix(math.radians(-4 * side), [0, 0, 1])
+        cover = prism(rounded_rect(w, d, 0.012, 3, cx=side * w / 2), 0, cover_t)
+        pages = box((w - 0.008, half_t, d - 0.008), (side * (w / 2 - 0.002), cover_t + half_t / 2, 0))
+        lines = [box((w - 0.04, 0.0006, 0.0025), (side * (w / 2 + 0.004), cover_t + half_t + 0.0003, -0.08 + i * 0.016))
+                 for i in range(11)]
+        for part in [cover, pages] + lines:
+            part.apply_transform(tilt)
+        m.add("ink", cover, outline=True)
+        m.add("snow", pages, outline=True)
+        for ln in lines:
+            m.add("pale_sky", ln)
+    # Ribbon across the right page, elastic band resting beside the book.
+    m.add("brick", box((0.006, 0.0012, d + 0.03), (0.04, cover_t + half_t + 0.004, 0.015)))
+    m.add("brick_band", box((0.006, 0.002, d + 0.002), (w + 0.012, 0.001, 0)))
+    return m
+
+
+def make_plant():
+    """Potted plant: tapered pot, soil and a crown of low-poly leaves.
+    Meant for the monochromatic (same-hue) shading."""
+    m = Model(outline=0.004)
+    n = 8
+    ring = lambda r, y: [(r * math.cos(2 * math.pi * i / n), y, r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+    m.add("coral", trimesh.convex.convex_hull(ring(0.10, 0.0) + ring(0.14, 0.26)), outline=True)
+    m.add("red", trimesh.convex.convex_hull(ring(0.145, 0.24) + ring(0.145, 0.29)), outline=True)   # rim
+    m.add("wood_dark", cylinder(0.13, 0.01, (0, 0.285, 0), 8))                                  # soil
+    rng = np.random.default_rng(3)
+    for i in range(9):
+        a = i * 2 * math.pi / 9 + rng.uniform(-0.2, 0.2)
+        length = rng.uniform(0.35, 0.55)
+        lift = rng.uniform(0.6, 1.1)            # radians up from horizontal
+        # A leaf = flat diamond with a little thickness (convex, so outlines work).
+        leaf = trimesh.convex.convex_hull([
+            (0, 0, 0), (length * 0.45, 0, 0.07), (length * 0.45, 0, -0.07), (length, 0, 0),
+            (length * 0.45, 0.012, 0)])
+        leaf.apply_transform(trimesh.transformations.rotation_matrix(lift, [0, 0, 1]))
+        leaf.apply_transform(trimesh.transformations.rotation_matrix(a, [0, 1, 0]))
+        leaf.apply_translation((0, 0.28, 0))
+        m.add("fern" if i % 2 else "moss", leaf, outline=True)
+    return m
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     PAL["brick_band"] = "#47454A"     # elastic band: a touch lighter than the cover so it reads
     for name, fn in [("desk", make_desk), ("logbook", make_logbook),
+                     ("logbook_open", make_logbook_open), ("plant", make_plant),
                      ("corkboard", make_corkboard), ("laptop", make_laptop),
                      ("cutting_board", make_cutting_board), ("chair", make_chair),
                      ("bookshelf", make_bookshelf)]:

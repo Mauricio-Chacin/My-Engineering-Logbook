@@ -1,6 +1,6 @@
 # My Engineering Logbook (Godot project)
 
-Phase 2.3: first Godot build. The intro (top-down room, title, date, *press any
+Phase 2.3/2.4: first Godot build, with the 2.4 corrections. The intro (top-down room, title, date, *press any
 key to start*), the camera move to the desk, and the three floating paper
 buttons. Built with **Godot 4.8 (.NET / C#)** and the **Compatibility**
 renderer, which is the lightest renderer and runs on older laptops.
@@ -30,8 +30,11 @@ scripts/                   C# code (one class per file)
   ApplyToon.cs             Same, as a node you can drop into test scenes
 shaders/toon.gdshader      Two-tone cel shader with palette-tinted shadows
 assets/
-  models/*.glb             Low-poly models (desk, logbook, cork board + placeholders)
-  textures/*.png           Flat 2D cards: floor, rug, window landscape
+  models/*.glb             Low-poly models: desk, logbook (closed + open), cork board,
+                           plant, and placeholders (laptop, cutting board, chair, shelf)
+  models/*_0.png           Each model's color texture (UV atlas). Edit it to recolor the model
+  textures/*.png           Flat 2D cards: floor, rug, window landscape, postcard paper,
+                           postage stamp and date stamp
   ui/buttons/*.svg         The approved paper buttons (title text is a Label3D on top)
   fonts/                   Abril Fatface, Fraunces, Jost (all SIL Open Font License)
 tools/                     Python generators for the models and textures
@@ -53,18 +56,30 @@ docs/                      Screenshots and the intro video
 - **2.5D.** The room is a simple 3D box. Floor, rug and window view are flat
   2D textures on quads, and the paper buttons are SVG sprites. The camera
   angle makes it all read as a 3D poster.
-- **Toon look.** Models are authored with plain palette colors. At start-up
-  `ToonMaterials.Apply()` swaps them for `toon.gdshader`: one hard light/shadow
-  step, with a purple-grey tint in the shadows instead of grey.
+- **Toon look.** At start-up `ToonMaterials.Apply()` swaps every material for
+  `toon.gdshader`: one hard light/shadow step, with a purple-grey tint in the
+  shadows instead of grey.
+- **Monochromatic shading.** Nodes in the group `mono_shading` (desk, chair,
+  bookshelf, plants) use a darker shade of the *same* color for shadows, plus a
+  middle tone. Add or remove a node from the group in the editor (Node tab >
+  Groups).
+- **Outlines.** Each model carries an "inverted hull": a slightly bigger copy
+  of its main parts, turned inside out and drawn in flat ink. Only its rim shows,
+  which reads as an outline. Small details (strings, grid lines) have none on purpose.
+- **UV textures.** Every model uses one small texture (`models/<name>_0.png`)
+  with a square of color per part, and the UVs point at those squares. One
+  texture = one material = one draw call, and recoloring a model later (for the
+  Custom menu) is just a texture swap.
 
 ## Performance budget
 
-| Model | Triangles | Draw calls (one per color) |
+| Model | Triangles (incl. outline) | Draw calls |
 |---|---|---|
-| Desk | 340 | 6 |
-| Logbook | 252 | 4 |
-| Cork board | 492 | 10 |
-| Whole room, all placeholders | about 3,400 | about 60 |
+| Desk | 480 | 2 |
+| Logbook (closed / open) | 444 / 576 | 2 |
+| Cork board | 576 | 2 |
+| Plant | 252 | 2 |
+| Whole room | about 4,800 | about 45 |
 
 Only one light (the sun) casts shadows.
 
