@@ -1,0 +1,30 @@
+[gd_scene load_steps=4 format=3]
+
+[ext_resource type="Script" path="res://scripts/PaperButton.cs" id="1"]
+[ext_resource type="FontFile" path="res://assets/fonts/AbrilFatface-Regular.ttf" id="2"]
+
+[sub_resource type="BoxShape3D" id="hit"]
+size = Vector3(0.25, 0.21, 0.02)
+
+[node name="PaperButton" type="Node3D"]
+script = ExtResource("1")
+
+[node name="Body" type="Node3D" parent="."]
+
+[node name="Paper" type="Sprite3D" parent="Body"]
+pixel_size = 0.00033
+
+[node name="Title" type="Label3D" parent="Body"]
+transform = Transform3D(0.99905, 0.04362, 0, -0.04362, 0.99905, 0, 0, 0, 1, 0.003, 0.073, 0.002)
+pixel_size = 0.0003
+render_priority = 1
+modulate = Color(0.663, 0.227, 0.22, 1)
+outline_size = 0
+font = ExtResource("2")
+font_size = 96
+text = "Log"
+
+[node name="Hitbox" type="Area3D" parent="Body"]
+
+[node name="Shape" type="CollisionShape3D" parent="Body/Hitbox"]
+shape = SubResource("hit")
