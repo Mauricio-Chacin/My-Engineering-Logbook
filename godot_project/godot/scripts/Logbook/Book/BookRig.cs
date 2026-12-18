@@ -20,7 +20,7 @@ public partial class BookRig : Node3D
     // Must match tools/gen_models.py (BOOK_W, BOOK_D, COVER_T, BLOCK_T).
     private const float CoverT = 0.003f, BlockT = 0.008f;
     private const float PageW = 0.144f, PageD = 0.202f, Gutter = 0.002f;
-    public const float PageWidth = PageW, SpreadWidth = 2 * (PageW + Gutter);   // meters
+    public const float PageWidth = PageW, PageDepth = PageD, SpreadWidth = 2 * (PageW + Gutter);   // meters
     private const float Top = CoverT + BlockT;               // page surface height
     private const float ClosedAngle = -Mathf.Pi;
 
@@ -116,6 +116,17 @@ public partial class BookRig : Node3D
         var f = crisp ? BaseMaterial3D.TextureFilterEnum.Nearest : BaseMaterial3D.TextureFilterEnum.Linear;
         _leftMat.TextureFilter = _rightMat.TextureFilter = f;
     }
+
+    /// <summary>World point of a page point (page units) on the left or right page.</summary>
+    public Vector3 PageToWorld(bool leftPage, Vector2 p)
+    {
+        float x0 = leftPage ? -Gutter - PageW : Gutter;
+        Vector2 uv = p / PageGeometry.Size;
+        return _back.GlobalTransform * new Vector3(x0 + uv.X * PageW, Top, -PageD / 2 + uv.Y * PageD);
+    }
+
+    /// <summary>World point on the page surface at the spine center.</summary>
+    public Vector3 SurfaceOrigin => _back.GlobalTransform * new Vector3(0, Top, 0);
 
     /// <summary>World-space corners of the open spread (for placing the toolbar).</summary>
     public Vector3 SpreadCorner(bool left, bool top)

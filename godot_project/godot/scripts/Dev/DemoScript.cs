@@ -26,21 +26,30 @@ public partial class DemoScript : Node
         await Wait(3.0);                                    // opening animation
 
         var t = S.Text;
-        t.SetKind(BlockKind.Title); Type("Motor driver bring-up"); t.NewParagraph();
-        t.SetKind(BlockKind.Subtitle); Type("Dec 17 - H-bridge on the bench"); t.NewParagraph();
-        t.SetKind(BlockKind.Body);
+        // Like a user: pick MAKE before writing each block (no Enter needed).
+        t.MakeNext(BlockKind.Title); Type("Motor driver bring-up");
+        t.MakeNext(BlockKind.Subtitle); Type("Dec 17 - H-bridge on the bench");
+        t.MakeNext(BlockKind.Body);
         Type("Goal: spin the 12 V DC motor both ways from the MCU. ");
         t.ApplyStyle(s => s with { Bold = true }); Type("Result: it works"); t.ApplyStyle(s => s with { Bold = false });
         Type(" after fixing the ");
-        t.ApplyStyle(s => s with { Highlight = "#F3D46B" }); Type("missing ground"); t.ApplyStyle(s => s with { Highlight = null });
-        Type(" between the two boards."); t.NewParagraph();
-        t.SetKind(BlockKind.List); Type("PWM at 20 kHz, 60 % duty"); t.NewParagraph();
+        t.SetHighlight(Toolbar().HighlightPaletteFirst()); Type("missing ground"); t.SetHighlight(null);
+        Type(" between the two boards.");
+        t.MakeNext(BlockKind.List); Type("PWM at 20 kHz, 60 % duty"); t.NewParagraph();
         Type("Current draw 0.8 A at stall"); t.NewParagraph();
-        Type("Driver chip gets warm, add a heatsink"); t.NewParagraph();
-        t.SetKind(BlockKind.Body);
-        t.ApplyStyle(s => s with { Italic = true, Color = "#2F7690" }); Type("Next: closed loop speed control."); t.ApplyStyle(s => s with { Italic = false, Color = "#29282A" });
+        Type("Driver chip gets warm, add a heatsink");
+        t.MakeNext(BlockKind.Body);
+        t.SetColor("#2F7690");                               // pen color, then click elsewhere: it must stay
+        t.PlaceAt(S.Current.FirstPage, new Vector2(100, 130), false);
+        t.PlaceAt(S.Current.FirstPage, new Vector2(600, 900), false);
+        t.ApplyStyle(s => s with { Italic = true }); Type("Next: closed loop speed control."); t.ApplyStyle(s => s with { Italic = false });
+        var ps = S.Current.Paragraphs;
+        GD.Print($"[Demo] make: {(ps[0].Kind == BlockKind.Title && ps[1].Kind == BlockKind.Subtitle && ps[2].Kind == BlockKind.Body ? "PASS" : "FAIL")}, " +
+                 $"pen color: {(ps[^1].Runs[0].Style.Color == "#2F7690" ? "PASS" : "FAIL " + ps[^1].Runs[0].Style.Color)}");
+        t.SetColor("#29282A");
         await Wait(1.0);
         TestUndo();
+        await TestPicture();
 
         // Drawings under the text: a pen squiggle, a box, an arrow, a sticker.
         int right = S.Current.FirstPage;
@@ -53,15 +62,33 @@ public partial class DemoScript : Node
         Drag(Tool.Line, right, i => new Vector2(335, 650).Lerp(new Vector2(415, 650), i / 10f), 11);
         S.Items.StickerId = "it_works";
         Drag(Tool.Sticker, right, _ => new Vector2(560, 480), 1);
+        // Pencil with tiny 0.5-unit steps must still draw (bug 7).
+        Drag(Tool.Draw, right, i => new Vector2(120 + i * 0.5f, 800), 120);
+        var last = S.Current.Items[^1] as StrokeItem;
+        GD.Print($"[Demo] pencil small moves: {(last != null && last.Xy.Count > 40 ? "PASS" : "FAIL")}");
+        // Erase the middle of the wave only (bug 9).
+        int before = S.Current.Items.Count;
+        S.Items.ErasePartial = true;
+        Drag(Tool.Eraser, right, i => new Vector2(200, 450 + i * 6), 11);
+        S.Items.ErasePartial = false;
+        GD.Print($"[Demo] erase parts: {(S.Current.Items.Count == before + 1 ? "PASS" : "FAIL " + (S.Current.Items.Count - before))}");
         S.Items.Current = Tool.Text;
         await Wait(1.5);
 
         Toolbar().OpenMenu(0);                              // MAKE menu, unfolding
         await Wait(1.5);
         Toolbar().CloseMenus();
-        Toolbar().OpenMenu(5);                              // shapes menu
+        Toolbar().OpenMenu(6);                              // shapes menu
         await Wait(1.5);
         Toolbar().CloseMenus();
+
+        _screen.ToggleLens();                                // zoom lens on the caret
+        await Wait(1.5);
+        _screen.ToggleLens();
+        _screen.StepPage(true);                              // one page view: sweep to the right page
+        await Wait(1.0);
+        _screen.StepPage(false);
+        await Wait(1.0);
 
         // Skip the drawings with empty lines (as a user would), then fill the
         // pages until the caret flows to the next spread (page flip).
@@ -84,6 +111,39 @@ public partial class DemoScript : Node
         GetTree().Quit();
     }
 
+    /// <summary>Insert a picture next to the text, then drag it into the spine (bugs 6 and 10).</summary>
+    private async Task TestPicture()
+    {
+        var img = Image.CreateEmpty(600, 400, false, Image.Format.Rgb8);
+        for (int y = 0; y < 400; y++)
+            for (int x = 0; x < 600; x++)
+                img.SetPixel(x, y, new Color(0.2f + x / 1500f, 0.45f, 0.55f + y / 1600f));
+        string path = ProjectSettings.GlobalizePath("user://demo_picture.png");
+        img.SavePng(path);
+
+        int page = S.Current.FirstPage;
+        S.Text.PlaceAt(page, new Vector2(300, 215), false);     // caret on the "Goal" paragraph
+        _screen.InsertPicture(path);
+        var pic = S.Current.Items[^1] as BoxItem;
+        bool wrapped = S.Text.Lines.TrueForAll(l => l.Page != page || l.Glyphs.Count == 0
+            || l.Top + l.Height <= pic.Y + 4 || l.Top >= pic.Y + pic.H - 4 || l.Glyphs[^1].X + l.Glyphs[^1].Advance <= pic.X);
+        GD.Print($"[Demo] text wraps beside picture: {(wrapped ? "PASS" : "FAIL")}");
+        await Wait(1.5);
+
+        // Drag far into the spine: it must stop at the page edge.
+        S.Items.Current = Tool.Select;
+        S.Items.PointerDown(page, pic.Rect.GetCenter());
+        S.Items.PointerMove(page, pic.Rect.GetCenter() + new Vector2(600, 0));
+        S.Items.PointerUp();
+        bool kept = PageGeometry_ItemArea(page).Encloses(pic.Rect);
+        GD.Print($"[Demo] picture stays off the spine: {(kept ? "PASS" : "FAIL " + pic.Rect)}");
+        S.Items.Current = Tool.Text;
+        S.Text.PlaceAt(page, new Vector2(600, 900), false);   // caret back to the end of the text
+        await Wait(1.0);
+    }
+
+    private static Rect2 PageGeometry_ItemArea(int page) => MyEngineeringLogbook.Logbook.Pages.PageGeometry.ItemArea(page).Grow(0.5f);
+
     /// <summary>Type, undo, redo: prints PASS or FAIL.</summary>
     private void TestUndo()
     {
@@ -105,7 +165,7 @@ public partial class DemoScript : Node
     private async Task TestSignIn()
     {
         if (System.Environment.GetEnvironmentVariable("LOGBOOK_GITHUB_WEB") == null) return;
-        Toolbar().OpenMenu(6);
+        Toolbar().OpenMenu(7);
         var panel = FindChild<MyEngineeringLogbook.Logbook.UI.GitPanel>(_screen);
         panel.SignIn();
         await Wait(1.5);                                     // the code is on screen now

@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using Godot;
 using MyEngineeringLogbook.Logbook.Model;
+using MyEngineeringLogbook.Logbook.Pages;
 
 namespace MyEngineeringLogbook.Logbook.Tools;
 
@@ -19,6 +21,8 @@ public class ItemTools
     public string StickerId = "it_works";
     public string Color = "#29282A";
     public float PenWidth = 3f;
+    /// <summary>Eraser: false = whole drawing at once, true = only the part you rub.</summary>
+    public bool ErasePartial;
 
     /// <summary>Item being created right now (drawn as a preview).</summary>
     public Item Preview { get; private set; }
@@ -62,9 +66,10 @@ public class ItemTools
                 Preview = new ShapeItem { Page = page, Color = Color, Width = PenWidth, Shape = Shape, Rect = new Rect2(p, Vector2.Zero) };
                 break;
             case Tool.Sticker:
-                var st = new StickerItem { Page = page, Id = StickerId, Rect = new Rect2(p - new Vector2(70, 70), new Vector2(140, 140)) };
+                var st = new StickerItem { Page = page, Id = StickerId, Rect = PageGeometry.KeepOnPage(page, new Rect2(p - StickerLibrary.SizeOf(StickerId) / 2, StickerLibrary.SizeOf(StickerId))) };
                 _entry.Items.Add(st);
                 Selected = st;
+                Current = Tool.Select;            // placed: now it can be moved
                 _dragging = false;
                 break;
             case Tool.Eraser:
@@ -85,7 +90,9 @@ public class ItemTools
         switch (Current)
         {
             case Tool.Draw when Preview is StrokeItem s:
-                if (p.DistanceTo(_last) > 2f) s.Add(p);    // skip tiny moves: fewer points
+                // Compare with the last SAVED point (not the last mouse event),
+                // so slow, small movements still draw. 0.8 units ~ under a pixel.
+                if (p.DistanceTo(s.LastPoint) > 0.8f) s.Add(p);
                 break;
             case Tool.Line when Preview is LineItem l:
                 l.B = p;
@@ -104,6 +111,7 @@ public class ItemTools
                     b.Rect = new Rect2(b.Rect.Position, (b.Rect.Size + (p - _last)).Max(new Vector2(20, 20)));
                 else
                     Selected.Offset(p - _last);
+                if (Selected is BoxItem box) box.Rect = PageGeometry.KeepOnPage(box.Page, box.Rect);
                 break;
         }
         _last = p;
@@ -114,9 +122,43 @@ public class ItemTools
     {
         _dragging = false;
         if (Preview != null && Preview.Bounds().Size.Length() > 4f)   // ignore accidental clicks
+        {
             _entry.Items.Add(Preview);
+            if (Preview is ShapeItem or LineItem)
+            {
+                // A finished shape/line is ready to move or resize; clicking the
+                // page afterwards goes back to writing (see LogbookScreen).
+                Selected = Preview;
+                Current = Tool.Select;
+            }
+        }
         Preview = null;
         Changed?.Invoke();
+    }
+
+    /// <summary>
+    /// The mouse crossed the spine while dragging the selected item: move it to
+    /// the other page of the spread (page units restart at 0 on each page).
+    /// </summary>
+    public void CarryTo(int page, Vector2 p)
+    {
+        if (!_dragging || _resizing || Current != Tool.Select || Selected == null || Selected.Page == page) return;
+        float dx = page > Selected.Page ? -PageGeometry.Width : PageGeometry.Width;
+        Selected.Offset(new Vector2(dx, 0));
+        Selected.Page = page;
+        _last += new Vector2(dx, 0);
+        PointerMove(page, p);
+    }
+
+    /// <summary>True if the point is on a picture, sticker, shape or line (not handwriting).</summary>
+    public bool HitsMovable(int page, Vector2 p) => HitTest(page, p) is BoxItem or LineItem;
+
+    /// <summary>True if the point is on an item or on the resize handle.</summary>
+    public bool HitsItem(int page, Vector2 p)
+    {
+        Rect2? h = HandleRect();
+        if (h.HasValue && Selected.Page == page && h.Value.HasPoint(p)) return true;
+        return HitTest(page, p) != null;
     }
 
     public void DeleteSelected()
@@ -127,12 +169,14 @@ public class ItemTools
         Changed?.Invoke();
     }
 
-    public void AddImage(int page, string file, Vector2 pixelSize)
+    public void AddImage(int page, string file, Vector2 pixelSize, float y)
     {
-        // Fit the picture into ~half the page width, keeping its shape.
-        float w = Mathf.Min(320f, pixelSize.X);
+        // Fit the picture into ~half the page width, keeping its shape, at the
+        // caret's height on the right side of the text.
+        float w = Mathf.Min(300f, pixelSize.X);
         float h = w * pixelSize.Y / Mathf.Max(1f, pixelSize.X);
-        var img = new ImageItem { Page = page, File = file, Rect = new Rect2(190, 160, w, h) };
+        var rect = PageGeometry.KeepOnPage(page, new Rect2(PageGeometry.TextRight - w, y, w, h));
+        var img = new ImageItem { Page = page, File = file, Rect = rect };
         _entry.Items.Add(img);
         Current = Tool.Select;
         Selected = img;
@@ -151,7 +195,64 @@ public class ItemTools
 
     private void EraseAt(int page, Vector2 p)
     {
-        _entry.Items.RemoveAll(it => it.Page == page && Touches(it, p));
+        if (!ErasePartial)
+        {
+            _entry.Items.RemoveAll(it => it.Page == page && Touches(it, p));
+            return;
+        }
+        // Partial: cut the ink under the eraser out of strokes, lines and shape
+        // outlines; what is left becomes separate strokes. Pictures and stickers
+        // are always erased whole.
+        for (int i = _entry.Items.Count - 1; i >= 0; i--)
+        {
+            Item it = _entry.Items[i];
+            if (it.Page != page || !Touches(it, p)) continue;
+            if (it is ImageItem or StickerItem) { _entry.Items.RemoveAt(i); continue; }
+            _entry.Items.RemoveAt(i);
+            _entry.Items.InsertRange(i, CutOut(AsPolyline(it), p, it));
+        }
+    }
+
+    /// <summary>The item's ink as a dense list of points (about 2 units apart).</summary>
+    private static List<Vector2> AsPolyline(Item it)
+    {
+        var raw = it switch
+        {
+            StrokeItem s => new List<Vector2>(s.Points()),
+            LineItem l => new List<Vector2> { l.A, l.B },
+            ShapeItem sh => new List<Vector2>(MyEngineeringLogbook.Logbook.Pages.PageCanvas.ShapeOutline(sh)),
+            _ => new List<Vector2>(),
+        };
+        var dense = new List<Vector2>();
+        for (int i = 0; i < raw.Count; i++)
+        {
+            if (i > 0)
+            {
+                int n = (int)(raw[i - 1].DistanceTo(raw[i]) / 2f);
+                for (int k = 1; k < n; k++) dense.Add(raw[i - 1].Lerp(raw[i], k / (float)n));
+            }
+            dense.Add(raw[i]);
+        }
+        return dense;
+    }
+
+    /// <summary>Splits the polyline where it is inside the eraser circle.</summary>
+    private static List<Item> CutOut(List<Vector2> pts, Vector2 p, Item style)
+    {
+        var pieces = new List<Item>();
+        StrokeItem cur = null;
+        foreach (Vector2 q in pts)
+        {
+            if (q.DistanceTo(p) < EraserRadius) { cur = null; continue; }
+            if (cur == null)
+            {
+                cur = new StrokeItem { Page = style.Page, Color = style.Color, Width = style.Width };
+                pieces.Add(cur);
+            }
+            cur.Add(q);
+        }
+        pieces.RemoveAll(it => ((StrokeItem)it).Xy.Count < 4);    // single dots are dropped
+        return pieces;
     }
 
     /// <summary>True if the eraser circle touches the item's ink.</summary>

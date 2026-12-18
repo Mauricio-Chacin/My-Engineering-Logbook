@@ -16,7 +16,7 @@ public partial class GitPanel : PanelContainer
 {
     private AppSettings _settings;
     private Label _status, _code;
-    private Button _signIn, _signOut, _save;
+    private Button _signIn, _signOut;
     private OptionButton _repo, _branch;
     private LineEdit _folder;
     private VBoxContainer _pickers;
@@ -45,12 +45,13 @@ public partial class GitPanel : PanelContainer
         _repo = Picker("REPO");
         _repo.ItemSelected += _ => LoadBranches(_repo.GetItemText(_repo.Selected), null);
         _branch = Picker("BRANCH");
+        _branch.ItemSelected += _ => Save();                 // choices are saved right away
         _folder = new LineEdit { Text = settings.Folder, PlaceholderText = "folder (empty = top level)", CustomMinimumSize = new Vector2(0, 40) };
         _folder.AddThemeFontOverride("font", PaperStyle.Jost);
         _folder.AddThemeStyleboxOverride("normal", PaperStyle.Box(Colors.White, 1, 0));
         _folder.AddThemeColorOverride("font_color", PaperStyle.Ink);
         Row("FOLDER", _folder);
-        _save = Btn(_pickers, "Use this repository", Save);
+        _folder.TextChanged += _ => Save();
         _signOut = Btn(box, "Sign out", SignOut);
         ShowState();
     }
@@ -58,6 +59,7 @@ public partial class GitPanel : PanelContainer
     /// <summary>Called when the menu opens: fill the repository list once.</summary>
     public void OnOpened()
     {
+        ShowState();
         if (Signed && !_listsLoaded) LoadRepos();
     }
 
@@ -73,7 +75,8 @@ public partial class GitPanel : PanelContainer
         else if (!Signed)
             _status.Text = "Sign in once. Sealed entries are then committed as PDFs to the repository you pick.";
         else
-            _status.Text = $"Signed in as {_settings.GitHubLogin}." + (_settings.GitHubReady ? $"\nEntries go to {_settings.Repo} ({_settings.Branch})." : "\nPick a repository:");
+            _status.Text = $"Signed in as {_settings.GitHubLogin} until {_settings.SignInExpires:MMM d}." +
+                (_settings.GitHubReady ? $"\nEntries go to {_settings.Repo} ({_settings.Branch})." : "\nPick a repository:");
         _signIn.Disabled = !GitHubAuth.Configured;
     }
 
@@ -95,9 +98,7 @@ public partial class GitPanel : PanelContainer
 
             _cancel = new CancellationTokenSource();
             _settings.GitHubToken = await GitHubAuth.WaitForTokenAsync(d, _cancel.Token);
-            _settings.GitHubLogin = await GitHubClient.UserLoginAsync(_settings);
-            TokenStore.Save(_settings.GitHubToken);
-            _settings.Save();
+            _settings.SignIn(_settings.GitHubToken, await GitHubClient.UserLoginAsync(_settings));
             ShowState();
             LoadRepos();
         }
@@ -113,9 +114,7 @@ public partial class GitPanel : PanelContainer
     private void SignOut()
     {
         _cancel?.Cancel();
-        TokenStore.Clear();
-        _settings.GitHubToken = _settings.GitHubLogin = "";
-        _settings.Save();
+        _settings.SignOut();
         _listsLoaded = false;
         _repo.Clear();
         _branch.Clear();
@@ -141,7 +140,20 @@ public partial class GitPanel : PanelContainer
             _listsLoaded = true;
             LoadBranches(repos[i], _settings.Branch);
         }
-        catch (Exception e) { _status.Text = e.Message; }
+        catch (Exception e) { Failed(e); }
+    }
+
+    /// <summary>A 401 means GitHub no longer accepts the sign-in: ask for a new one.</summary>
+    private void Failed(Exception e)
+    {
+        if (e.Message.Contains(" 401"))
+        {
+            _settings.SignOut();
+            _listsLoaded = false;
+            ShowState();
+            _status.Text = "GitHub ended this sign-in. Please sign in again.";
+        }
+        else _status.Text = e.Message;
     }
 
     private async void LoadBranches(string repo, string wanted)
@@ -152,13 +164,14 @@ public partial class GitPanel : PanelContainer
             List<string> branches = await GitHubClient.BranchesAsync(_settings, repo);
             foreach (string b in branches) _branch.AddItem(b);
             _branch.Select(Math.Max(0, branches.IndexOf(wanted ?? "")));
+            Save();
         }
-        catch (Exception e) { _status.Text = e.Message; }
+        catch (Exception e) { Failed(e); }
     }
 
     public void Save()
     {
-        if (_repo.Selected < 0 || _branch.Selected < 0) return;
+        if (_repo.Selected < 0 || _branch.Selected < 0 || !_listsLoaded) return;
         _settings.Repo = _repo.GetItemText(_repo.Selected);
         _settings.Branch = _branch.GetItemText(_branch.Selected);
         _settings.Folder = _folder.Text.Trim().Trim('/');

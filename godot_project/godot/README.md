@@ -38,6 +38,15 @@ above it and the cover swings open. Video: `docs/log_preview.mp4`. Sample PDF:
 - **Page numbers:** page 1 is the lone right page inside the cover, so entries
   start on page 2 and the toolbar always spans a full two-page spread.
 
+- **Narrow window / split screen:** one page at a time, with a sideways sweep
+  between the left and right page; the toolbar wraps onto more rows above it.
+- **Zoom lens:** the lens button (2x on the cursor) or the mouse wheel (up to
+  4x at the mouse). Right-drag moves around while zoomed.
+- **Stickers:** "Add sticker from a file" saves a picture in
+  `logbook/stickers` so it shows up in the sticker menu from then on.
+- **DONE** plays a stamp animation; the stamp stays on the entry's last page
+  and is drawn in the PDF too.
+- **GitHub sign-in** lasts 14 days, then the app asks you to sign in again.
 - **Undo / redo:** Ctrl+Z, and Ctrl+Y (or Ctrl+Shift+Z). A burst of typing
   undoes as one step; every stroke, shape or move is its own step.
 

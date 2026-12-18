@@ -93,6 +93,7 @@ public class StrokeItem : Item
         for (int i = 0; i + 1 < Xy.Count; i += 2) yield return new Vector2(Xy[i], Xy[i + 1]);
     }
     public void Add(Vector2 p) { Xy.Add(p.X); Xy.Add(p.Y); }
+    [JsonIgnore] public Vector2 LastPoint => new(Xy[^2], Xy[^1]);
 
     public override Rect2 Bounds()
     {

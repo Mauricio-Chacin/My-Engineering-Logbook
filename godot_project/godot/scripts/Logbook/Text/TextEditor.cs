@@ -26,6 +26,14 @@ public class TextEditor
     public TextPos Anchor { get; private set; }          // other end of the selection
     public TextStyle TypingStyle { get; private set; } = TextStyle.Default;
 
+    /// <summary>
+    /// The "pen": text color and highlight the user picked with nothing selected.
+    /// They stay for everything typed afterwards (also after clicking elsewhere)
+    /// until changed. Titles and subtitles keep their own preset color.
+    /// </summary>
+    public string PenColor { get; private set; }
+    public string PenHighlight { get; private set; }
+
     public bool HasSelection => Caret != Anchor;
     public TextPos SelStart => Caret < Anchor ? Caret : Anchor;
     public TextPos SelEnd => Caret < Anchor ? Anchor : Caret;
@@ -97,7 +105,7 @@ public class TextEditor
     {
         Caret = pos;
         if (!extend) Anchor = pos;
-        TypingStyle = StyleBefore(pos);
+        TypingStyle = WithPen(StyleBefore(pos), Entry.Paragraphs[pos.Para].Kind);
         Changed?.Invoke();
     }
 
@@ -165,7 +173,7 @@ public class TextEditor
         };
         para.Runs.RemoveRange(runIndex, para.Runs.Count - runIndex);
         if (para.Kind is BlockKind.Title or BlockKind.Subtitle)
-            TypingStyle = Fonts.Preset(BlockKind.Body);
+            TypingStyle = WithPen(Fonts.Preset(BlockKind.Body), BlockKind.Body);
         if (next.Runs.Count == 0) next.Runs.Add(new Run { Style = TypingStyle });
         Normalize(para);
         Entry.Paragraphs.Insert(Caret.Para + 1, next);
@@ -236,10 +244,48 @@ public class TextEditor
         Commit();
     }
 
-    /// <summary>"Make": Title / Subtitle / List / Regular text for the caret's paragraphs.</summary>
+    /// <summary>Text color: recolors the selection, or sets the pen for what comes next.</summary>
+    public void SetColor(string hex)
+    {
+        if (HasSelection) { ApplyStyle(s => s with { Color = hex }); return; }
+        PenColor = hex;
+        ApplyStyle(s => s with { Color = hex });
+    }
+
+    /// <summary>Highlight (null = none): the selection, or the pen for what comes next.</summary>
+    public void SetHighlight(string hex)
+    {
+        if (!HasSelection) PenHighlight = hex;
+        ApplyStyle(s => s with { Highlight = hex });
+    }
+
+    private TextStyle WithPen(TextStyle s, BlockKind kind)
+    {
+        if (PenColor != null && kind is BlockKind.Body or BlockKind.List) s = s with { Color = PenColor };
+        return s with { Highlight = PenHighlight };
+    }
+
+    /// <summary>
+    /// MAKE menu. With text selected it changes those paragraphs. Otherwise it is
+    /// about what you write NEXT: an empty line becomes that kind, and on a line
+    /// that already has text a new line of that kind is started (the finished
+    /// title stays a title).
+    /// </summary>
+    public void MakeNext(BlockKind kind)
+    {
+        if (!HasSelection && CaretParagraph.Length > 0)
+        {
+            bool atStart = Caret.Offset == 0;
+            NewParagraph();
+            if (atStart) MoveLeft(false);      // the new empty line is the one above
+        }
+        SetKind(kind);
+    }
+
+    /// <summary>Sets the kind (and its preset font) of the caret's / selected paragraphs.</summary>
     public void SetKind(BlockKind kind)
     {
-        TextStyle preset = Fonts.Preset(kind);
+        TextStyle preset = WithPen(Fonts.Preset(kind), kind) with { Highlight = null };
         for (int p = SelStart.Para; p <= SelEnd.Para; p++)
         {
             Paragraph para = Entry.Paragraphs[p];
@@ -247,7 +293,7 @@ public class TextEditor
             foreach (Run r in para.Runs)
                 r.Style = r.Style with { Face = preset.Face, Size = preset.Size, Color = preset.Color };
         }
-        TypingStyle = TypingStyle with { Face = preset.Face, Size = preset.Size, Color = preset.Color };
+        TypingStyle = TypingStyle with { Face = preset.Face, Size = preset.Size, Color = preset.Color, Highlight = PenHighlight };
         Commit();
     }
 

@@ -47,6 +47,7 @@ public static class LatexExporter
                 if (l.Page == page) TextLine(sb, l);
             foreach (Item it in entry.Items)
                 if (it.Page == page) ItemTex(sb, it, outDir);
+            if (entry.Sealed && page == entry.LastPage) Stamp(sb, entry);
             sb.AppendLine("\\end{tikzpicture}\\newpage");
         }
         sb.AppendLine("\\end{document}");
@@ -116,7 +117,7 @@ public static class LatexExporter
             }
             TextStyle s = g0.Style;
             if (!string.IsNullOrEmpty(s.Highlight))
-                sb.AppendLine($"\\fill[color={Rgb(new Color(s.Highlight))}] ({N(g0.X)},{N(l.Top + 3)}) rectangle ({N(g0.X + w + 0.5f)},{N(l.Top + l.Height - 1)});");
+                sb.AppendLine($"\\fill[color={Rgb(new Color(s.Highlight))},fill opacity={N(PageCanvas.HighlightAlpha)}] ({N(g0.X)},{N(l.Top + 3)}) rectangle ({N(g0.X + w + 0.5f)},{N(l.Top + l.Height - 1)});");
             // A run may start with its space; TeX drops that space, so place the
             // word where its first letter is in the app.
             string word = text.ToString();
@@ -154,8 +155,18 @@ public static class LatexExporter
                 Picture(sb, img, img.File);
                 break;
             case StickerItem st:
-                CopyRes($"res://assets/textures/stickers/{st.Id}.png", Path.Combine(outDir, "images", st.Id + ".png"));
-                Picture(sb, st, st.Id + ".png");
+                if (StickerLibrary.IsMine(st.Id))
+                {
+                    string mine = "sticker_" + st.Id[3..];
+                    string from = StickerLibrary.PathOf(st.Id);
+                    if (File.Exists(from)) File.Copy(from, Path.Combine(outDir, "images", mine), true);
+                    Picture(sb, st, mine);
+                }
+                else
+                {
+                    CopyRes(StickerLibrary.PathOf(st.Id), Path.Combine(outDir, "images", st.Id + ".png"));
+                    Picture(sb, st, st.Id + ".png");
+                }
                 break;
         }
     }
@@ -174,6 +185,57 @@ public static class LatexExporter
 
     private static string Rgb(Color c) =>
         $"{{rgb,255:red,{(int)(c.R * 255)};green,{(int)(c.G * 255)};blue,{(int)(c.B * 255)}}}";
+
+    /// <summary>The DONE stamp, matching StampArt (positions computed here, letter by letter).</summary>
+    private static void Stamp(StringBuilder sb, Entry e)
+    {
+        Vector2 c = PageCanvas.StampCenter;
+        float r = PageCanvas.StampRadius, rot = PageCanvas.StampRotation;
+        string ink = $"color={Rgb(UI.StampArt.Ink)},opacity=0.92";
+        Vector2 P(Vector2 local) => c + local.Rotated(rot);
+        double Deg(float a) => -Mathf.RadToDeg(a);       // page y points down; TikZ angles are counter-clockwise
+
+        IEnumerable<Vector2> Ring(float rr, int n, float wobble)
+        {
+            for (int i = 0; i <= n; i++)
+            {
+                float a = i * Mathf.Tau / n, k = wobble > 0 && i % 2 == 1 ? 1 - wobble : 1;
+                yield return P(new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * rr * k);
+            }
+        }
+        sb.AppendLine($"\\draw[{ink},line width={N(r * 0.035f * Mm)}mm,line join=round] {Path2(Ring(r, 72, 0.035f))};");
+        sb.AppendLine($"\\draw[{ink},line width={N(r * 0.05f * Mm)}mm] {Path2(Ring(r * 0.86f, 64, 0))};");
+        sb.AppendLine($"\\draw[{ink},line width={N(r * 0.025f * Mm)}mm] {Path2(Ring(r * 0.60f, 64, 0))};");
+        sb.AppendLine($"\\draw[{ink},line width={N(r * 0.06f * Mm)}mm,line cap=round,line join=round] "
+                    + Path2(new[] { P(new Vector2(-r * 0.16f, -r * 0.33f)), P(new Vector2(-r * 0.04f, -r * 0.22f)), P(new Vector2(r * 0.2f, -r * 0.47f)) }) + ";");
+
+        void Text(Vector2 local, float angle, string text, FontFace face, float size) =>
+            sb.AppendLine($"\\node[{ink},inner sep=0,rotate={N(Deg(angle))}] at ({N(P(local).X)},{N(P(local).Y)}) "
+                        + $"{{\\{FontCmd(face, false, false)}\\fontsize{{{N(Pt(size))}pt}}{{{N(Pt(size))}pt}}\\selectfont {Escape(text)}}};");
+
+        Text(new Vector2(0, -r * 0.04f), rot, "DONE", FontFace.Abril, r * 0.36f);
+        Text(new Vector2(0, r * 0.28f), rot, e.Created.ToString("MMM d yyyy").ToUpper(), FontFace.Jost, r * 0.12f);
+        ArcLetters("LOGBOOK  ENTRY", r * 0.15f, top: true);
+        ArcLetters($"No. {e.Id:000}  *  COMPLETE", r * 0.13f, top: false);
+
+        void ArcLetters(string text, float size, bool top)
+        {
+            Font f = PaperStyle_Jost();
+            float radius = r * 0.73f, total = 0;
+            foreach (char ch in text) total += f.GetCharSize(ch, (int)size).X;
+            float at = top ? -Mathf.Pi / 2 : Mathf.Pi / 2, span = total / radius;
+            float a = top ? at - span / 2 : at + span / 2;
+            foreach (char ch in text)
+            {
+                float w = f.GetCharSize(ch, (int)size).X / radius, mid = top ? a + w / 2 : a - w / 2;
+                if (ch != ' ')
+                    Text(new Vector2(Mathf.Cos(mid), Mathf.Sin(mid)) * radius, rot + (top ? mid + Mathf.Pi / 2 : mid - Mathf.Pi / 2), ch.ToString(), FontFace.Jost, size);
+                a = top ? a + w : a - w;
+            }
+        }
+    }
+
+    private static Font PaperStyle_Jost() => UI.PaperStyle.Jost;
 
     private static string Path2(IEnumerable<Vector2> pts)
     {

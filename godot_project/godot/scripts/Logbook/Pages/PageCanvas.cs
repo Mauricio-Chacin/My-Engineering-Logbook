@@ -16,10 +16,14 @@ namespace MyEngineeringLogbook.Logbook.Pages;
 /// </summary>
 public partial class PageCanvas : Control
 {
+    /// <summary>Highlights are see-through so the text under them stays crisp.</summary>
+    public const float HighlightAlpha = 0.55f;
+
     public int PageNumber;
     public LogbookSession Session;
     public bool ShowCaret;
-    public bool CanTurnBack = true;
+    /// <summary>Folded corners: back = bottom-left, forward = bottom-right.</summary>
+    public bool ShowBack, ShowForward;
 
     private static readonly Color Paper = new("FFFDF8");
     private static readonly Color RuleColor = new(0.50f, 0.69f, 0.74f, 0.45f);
@@ -90,17 +94,17 @@ public partial class PageCanvas : Control
 
         // Page number in the right corner (left of the folded corner on right pages).
         string num = PageNumber.ToString();
-        float nx = left ? w - 40 : w - 40 - PageGeometry.CornerSize;
+        float nx = ShowForward ? w - 40 - PageGeometry.CornerSize : w - 40;
         Vector2 nsize = _numberFont.GetStringSize(num, HorizontalAlignment.Left, -1, 26);
         DrawString(_numberFont, new Vector2(nx - nsize.X, h - 30), num, HorizontalAlignment.Left, -1, 26, Taupe);
 
-        DrawTurnCorner(left);
+        if (ShowBack) DrawTurnCorner(true);
+        if (ShowForward) DrawTurnCorner(false);
     }
 
     /// <summary>Folded-in corner with an arrow: the page-turn button.</summary>
     private void DrawTurnCorner(bool left)
     {
-        if (left && !CanTurnBack) return;
         float h = PageGeometry.Height, c = PageGeometry.CornerSize, w = PageGeometry.Width;
         Vector2 Corner(float x, float y) => left ? new Vector2(x, h - y) : new Vector2(w - x, h - y);
 
@@ -117,15 +121,19 @@ public partial class PageCanvas : Control
         DrawLine(b, b - dir * 12 - side * 8, Red, 3f, true);
     }
 
+    /// <summary>The DONE stamp on the last page of a sealed entry (same art as the animation).</summary>
+    public static readonly Vector2 StampCenter = new(540, 735);
+    public const float StampRadius = 95f, StampRotation = -0.18f;
+
     private void DrawSeal()
     {
-        var center = new Vector2(560, 770);
-        DrawCircle(center, 62, new Color(Red, 0.9f));
-        DrawArc(center, 52, 0, Mathf.Tau, 40, new Color("F5EAD4"), 3f, true);
-        Font f = Fonts.Get(new TextStyle { Face = FontFace.Abril, Size = 30 });
-        Vector2 s = f.GetStringSize("SEALED", HorizontalAlignment.Left, -1, 26);
-        DrawString(f, center + new Vector2(-s.X / 2, 9), "SEALED", HorizontalAlignment.Left, -1, 26, new Color("F5EAD4"));
+        Model.Entry e = Session.Notebook.EntryAt(PageNumber);
+        if (e == null || HideStampOf == e.Id) return;
+        UI.StampArt.Draw(this, StampCenter, StampRadius, StampRotation, e.Id, e.Created);
     }
+
+    /// <summary>While the stamp animation plays, the page hides its own copy.</summary>
+    public static int HideStampOf = -1;
 
     // ---- Text ------------------------------------------------------------------
 
@@ -140,7 +148,7 @@ public partial class PageCanvas : Control
         {
             TextStyle s = g.Style;
             if (!string.IsNullOrEmpty(s.Highlight))
-                DrawRect(new Rect2(g.X, line.Top + 3, g.Advance + 0.5f, line.Height - 4), new Color(s.Highlight));
+                DrawRect(new Rect2(g.X, line.Top + 3, g.Advance + 0.5f, line.Height - 4), new Color(s.Highlight) with { A = HighlightAlpha });
         }
         foreach (Glyph g in line.Glyphs)
         {
@@ -204,7 +212,7 @@ public partial class PageCanvas : Control
                     DrawTextureRect(tex, img.Rect, false);
                 break;
             case StickerItem st:
-                if (Load($"res://assets/textures/stickers/{st.Id}.png") is { } stex)
+                if (Load(Model.StickerLibrary.PathOf(st.Id)) is { } stex)
                     DrawTextureRect(stex, st.Rect, false);
                 break;
         }

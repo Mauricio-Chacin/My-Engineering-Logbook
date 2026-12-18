@@ -85,18 +85,25 @@ public static class TextLayout
             List<Glyph> glyphs = Measure(para, out int maxSize);
             float h = LineHeightFor(maxSize);
             float indent = para.Kind == BlockKind.List ? ListIndent : 0f;
-            float width = PageGeometry.TextWidth - indent;
 
             int start = 0;
             bool first = true;
             do
             {
-                int end = Wrap(glyphs, start, width);
-                if (y + h > PageGeometry.LastRuleY + 0.5f)   // page full: next page
+                // Find room for this line: next page when full, and around pictures.
+                float lineLeft, lineWidth;
+                while (true)
                 {
-                    page++;
-                    y = PageGeometry.FirstRuleY;
+                    if (y + h > PageGeometry.LastRuleY + 0.5f)   // page full: next page
+                    {
+                        page++;
+                        y = PageGeometry.FirstRuleY;
+                    }
+                    (lineLeft, lineWidth) = FreeSpan(entry, page, y, h, PageGeometry.TextLeft + indent, PageGeometry.TextRight);
+                    if (lineWidth >= MinLineWidth) break;
+                    y += PageGeometry.Rule;                       // a picture fills this line: skip it
                 }
+                int end = Wrap(glyphs, start, lineWidth);
                 var line = new LaidLine
                 {
                     Para = p, Page = page, Top = y, Height = h, Baseline = y + h - 7f,
@@ -105,7 +112,7 @@ public static class TextLayout
                     Bullet = first && para.Kind == BlockKind.List,
                     LastOfParagraph = end >= glyphs.Count,
                 };
-                Place(line, glyphs, start, end, PageGeometry.TextLeft + indent, width, para.Align);
+                Place(line, glyphs, start, end, lineLeft, lineWidth, para.Align);
                 lines.Add(line);
                 y += h;
                 start = end;
@@ -118,6 +125,37 @@ public static class TextLayout
             lastPage = System.Math.Max(lastPage, it.Page);
         entry.PageCount = lastPage - entry.FirstPage + 1;
         return lines;
+    }
+
+    private const float MinLineWidth = 110f;   // narrower gaps next to a picture stay empty
+    private const float PictureGap = 12f;      // space between a picture and the text
+
+    /// <summary>
+    /// The widest free stretch of a line (left x, width) between "left" and
+    /// "right" that no picture on this page covers. Text then flows beside
+    /// pictures instead of under them.
+    /// </summary>
+    private static (float left, float width) FreeSpan(Entry entry, int page, float top, float h, float left, float right)
+    {
+        var blocks = new List<(float a, float b)>();
+        foreach (Item it in entry.Items)
+        {
+            if (it is not ImageItem img || img.Page != page) continue;
+            Rect2 r = img.Rect;
+            if (r.Position.Y < top + h - 4 && r.End.Y > top + 4)       // overlaps this line
+                blocks.Add((r.Position.X - PictureGap, r.End.X + PictureGap));
+        }
+        if (blocks.Count == 0) return (left, right - left);
+        blocks.Sort((x, y) => x.a.CompareTo(y.a));
+
+        float bestL = left, bestW = 0, cursor = left;
+        foreach (var (a, b) in blocks)
+        {
+            if (a - cursor > bestW) { bestL = cursor; bestW = a - cursor; }
+            cursor = Mathf.Max(cursor, b);
+        }
+        if (right - cursor > bestW) { bestL = cursor; bestW = right - cursor; }
+        return (bestL, Mathf.Max(0, Mathf.Min(bestW, right - bestL)));
     }
 
     private static List<Glyph> Measure(Paragraph para, out int maxSize)

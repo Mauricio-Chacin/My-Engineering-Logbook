@@ -28,7 +28,7 @@ public partial class LogbookScreen : Node
     private BookRig _rig;
     private Transform3D _bookClosedPose, _bookOpenPose, _cameraBackPose;
     private float _cameraBackFov;
-    private const float CameraHeight = 0.335f;   // above the open book, meters
+    private Transform3D _cameraReadPose;           // camera above the open book
 
     private LogbookSession _session;
     private AppSettings _settings;
@@ -37,7 +37,7 @@ public partial class LogbookScreen : Node
     private Label _status, _hint;
     private Timer _blink, _autosave, _statusTimer;
     private int _left;                 // page number shown on the left
-    private bool _flipping, _selectingText, _pointerDown;
+    private bool _flipping, _selectingText, _pointerDown, _panning;
     private int _pointerPage;
 
     public LogbookSession Session => _session;
@@ -57,12 +57,15 @@ public partial class LogbookScreen : Node
         _ui.AddChild(_toolbar);
         _toolbar.Setup(_session, _settings);
         _toolbar.PictureRequested += AskForPicture;
+        _toolbar.StickerImportRequested += AskForSticker;
         _toolbar.DoneRequested += AskToSeal;
+        _toolbar.ZoomRequested += ToggleLens;
+        _toolbar.Resized += PlaceOverlay;              // wrapped onto more rows: re-place it
 
         _status = PaperLabel(24);
         _status.Visible = false;
         _hint = PaperLabel(18);
-        _hint.Text = "Esc: back to the desk   ·   folded corners turn the page";
+        _hint.Text = "Ctrl+B / I / U: bold, italic, underline   ·   Ctrl+Z: undo   ·   wheel: zoom   ·   Esc: back to the desk";
         _hint.Modulate = new Color(1, 1, 1, 0.8f);
 
         _blink = AddTimer(0.53, false, () =>
@@ -77,7 +80,7 @@ public partial class LogbookScreen : Node
         });
         _statusTimer = AddTimer(6.0, true, () => _status.Visible = false);
 
-        GetViewport().SizeChanged += PlaceOverlay;
+        GetViewport().SizeChanged += OnViewportResized;
         ShowSpread(SpreadFor(_session.Text.CaretRect().page));
     }
 
@@ -95,7 +98,17 @@ public partial class LogbookScreen : Node
         Vector3 c = _bookClosedPose.Origin;
         _bookOpenPose = new Transform3D(Basis.Identity, new Vector3(0, c.Y, c.Z + 0.03f));
 
-        ShowSpread(SpreadFor(_session.Text.CaretRect().page));
+        // One page (narrow window) or both, decided before the camera moves.
+        int caretPage = _session.Text.CaretRect().page;
+        ShowSpread(SpreadFor(caretPage));
+        _view.Single = Aspect < NarrowAspect;
+        _view.Side = PageGeometry.IsLeftPage(caretPage) ? -1 : 1;
+        _view.Zoom = 1;
+        _toolbar.SetCompact(_view.Single);
+        UpdateCorners();
+        Vector3 surfaceOpen = _bookOpenPose.Origin + (_rig.SurfaceOrigin - _rig.GlobalPosition);
+        _cameraReadPose = _view.CameraTransform(surfaceOpen, Aspect);
+
         Tween t = CreateTween();
         t.TweenMethod(Callable.From<float>(MoveToBook), 0f, 1f, 1.2f)
          .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
@@ -117,6 +130,8 @@ public partial class LogbookScreen : Node
         if (_state != State.Editing) return;
         _state = State.Moving;
         _toolbar.CloseMenus();
+        ResetZoom();
+        _cameraReadPose = _camera.GlobalTransform;     // the move back starts from here
         _ui.Visible = false;
         _rig.SetCrisp(false);
         _blink.Stop();
@@ -139,35 +154,16 @@ public partial class LogbookScreen : Node
     {
         _rig.GlobalTransform = _bookClosedPose.InterpolateWith(_bookOpenPose, Mathf.Min(1, k * 1.4f));
         Vector3 book = _rig.GlobalPosition;
-        Vector3 pos = _cameraBackPose.Origin.Lerp(_bookOpenPose.Origin + new Vector3(0, CameraHeight, 0), k);
+        Vector3 pos = _cameraBackPose.Origin.Lerp(_cameraReadPose.Origin, k);
         // "up" turns from the sky (+Y) to the top of the page (-Z) as we look down.
         Vector3 up = new Vector3(0, 1 - k, -k).Normalized();
         Quaternion look = Basis.LookingAt(book - pos, up).GetRotationQuaternion();
         Quaternion start = _cameraBackPose.Basis.GetRotationQuaternion();
-        float w = Mathf.SmoothStep(0f, 0.35f, k);            // turn toward the book early in the move
-        _camera.GlobalTransform = new Transform3D(new Basis(start.Slerp(look, w)), pos);
-        _camera.Fov = Mathf.Lerp(_cameraBackFov, 40f, k);
-    }
-
-    /// <summary>Scales the toolbar onto the pages and sizes the page textures.</summary>
-    private void PlaceOverlay()
-    {
-        if (_state != State.Editing) return;
-        Vector2 a = _camera.UnprojectPosition(_rig.SpreadCorner(left: true, top: true));
-        Vector2 b = _camera.UnprojectPosition(_rig.SpreadCorner(left: false, top: true));
-        Vector2 c = _camera.UnprojectPosition(_rig.SpreadCorner(left: true, top: false));
-        float scale = (b.X - a.X) / (2 * PageGeometry.Width);
-        _toolbar.Scale = Vector2.One * scale;
-        _toolbar.Position = a + new Vector2(-14, 4) * scale;
-
-        // Page size in real window pixels (the window can be bigger or smaller
-        // than the 1920x1080 design size; Godot scales the 2D UI for us).
-        float windowScale = GetWindow().Size.Y / GetViewport().GetVisibleRect().Size.Y;
-        float pageFraction = BookRig.PageWidth / BookRig.SpreadWidth;
-        _rig.SetPagePixelSize(new Vector2((b.X - a.X) * pageFraction, c.Y - a.Y) * windowScale);
-        _rig.SetCrisp(true);
-        _status.Position = new Vector2(a.X, c.Y + 8);
-        _hint.Position = new Vector2(a.X, c.Y + 8);
+        Quaternion end = _cameraReadPose.Basis.GetRotationQuaternion();
+        Quaternion q = start.Slerp(look, Mathf.SmoothStep(0f, 0.35f, k));   // turn toward the book early...
+        q = q.Slerp(end, Mathf.SmoothStep(0.6f, 1f, k));                     // ...and end exactly on the reading pose
+        _camera.GlobalTransform = new Transform3D(new Basis(q), pos);
+        _camera.Fov = Mathf.Lerp(_cameraBackFov, _view.CameraFov, k);
     }
 
     // ---- Spreads and page turns ---------------------------------------------------
@@ -179,15 +175,20 @@ public partial class LogbookScreen : Node
         _left = left;
         _rig.LeftCanvas.PageNumber = left;
         _rig.RightCanvas.PageNumber = left + 1;
-        _rig.LeftCanvas.CanTurnBack = left > Notebook.FirstEntryPage;
-        _rig.InvalidatePages();
+        UpdateCorners();
     }
 
     private void TurnTo(int left)
     {
         if (_flipping || left == _left || left < Notebook.FirstEntryPage) return;
         _flipping = true;
-        _rig.Flip(left > _left, () => ShowSpread(left), () => _flipping = false);
+        ResetZoom();
+        bool forward = left > _left;
+        _rig.Flip(forward, () => ShowSpread(left), () =>
+        {
+            _flipping = false;
+            if (_view.Single) ShowSide(forward ? -1 : 1);   // one page: look at the page that came next
+        });
     }
 
     private int LastReachablePage() => Math.Max(_session.Current.LastPage, _session.Current.FirstPage);
@@ -198,6 +199,16 @@ public partial class LogbookScreen : Node
     {
         if (_state != State.Editing) return;
 
+        // Zoom lens: mouse wheel zooms at the mouse; right-drag moves the view.
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        {
+            ZoomAt(wheel.Position, _view.Zoom * (wheel.ButtonIndex == MouseButton.WheelUp ? 1.2f : 1 / 1.2f));
+            GetViewport().SetInputAsHandled();
+            return;
+        }
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right } rb) { _panning = rb.Pressed; return; }
+        if (e is InputEventMouseMotion pan && _panning) { Pan(pan.Relative); return; }
+
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
         {
             if (mb.Pressed) PointerPressed(mb.Position, mb.ShiftPressed);
@@ -206,7 +217,12 @@ public partial class LogbookScreen : Node
         }
         else if (e is InputEventMouseMotion mm && _pointerDown)
         {
-            if (PageAt(mm.Position, out int page, out Vector2 p) && page == _pointerPage)
+            if (PageAt(mm.Position, out int page, out Vector2 p) && page != _pointerPage && !_selectingText && _session.CanEdit(page))
+            {
+                _session.Items.CarryTo(page, p);           // dragged across the spine
+                _pointerPage = page;
+            }
+            else if (PageAt(mm.Position, out page, out p) && page == _pointerPage)
             {
                 if (_selectingText) _session.Text.PlaceAt(page, p, true);
                 else _session.Items.PointerMove(page, p);
@@ -233,13 +249,24 @@ public partial class LogbookScreen : Node
         _toolbar.CloseMenus();
         if (!PageAt(screen, out int page, out Vector2 p) || _flipping) return;
 
-        if (PageGeometry.HitsTurnCorner(page, p))
-        {
-            bool forward = !PageGeometry.IsLeftPage(page);
-            if (!forward || _left + 2 <= LastReachablePage()) TurnTo(_left + (forward ? 2 : -2));
-            return;
-        }
+        var canvas = page == _left ? _rig.LeftCanvas : _rig.RightCanvas;
+        if (canvas.ShowBack && PageGeometry.HitsCorner(p, bottomLeft: true)) { StepPage(false); return; }
+        if (canvas.ShowForward && PageGeometry.HitsCorner(p, bottomLeft: false)) { StepPage(true); return; }
         if (!_session.CanEdit(page)) return;
+
+        // Writing, and clicked a picture / shape / sticker: pick it up (select tool).
+        if (_session.Items.Current == Tool.Text && _session.Items.HitsMovable(page, p))
+        {
+            _session.Items.Current = Tool.Select;
+            _toolbar.Refresh();
+        }
+        // In select mode, a click on empty paper means "back to writing".
+        if (_session.Items.Current == Tool.Select && !_session.Items.HitsItem(page, p))
+        {
+            _session.Items.Current = Tool.Text;
+            _session.Items.Select(null);
+            _toolbar.Refresh();
+        }
 
         _pointerDown = true;
         _pointerPage = page;
@@ -258,6 +285,7 @@ public partial class LogbookScreen : Node
         {
             _session.Items.PointerUp();
             _session.Checkpoint();                     // each stroke/shape = one undo step
+            _toolbar.Refresh();                        // a new shape switches to Select
         }
         _pointerDown = _selectingText = false;
     }
@@ -273,8 +301,8 @@ public partial class LogbookScreen : Node
             else Close();
             return;
         }
-        if (k.Keycode == Key.Pageup) { TurnTo(_left - 2); return; }
-        if (k.Keycode == Key.Pagedown) { if (_left + 2 <= LastReachablePage()) TurnTo(_left + 2); return; }
+        if (k.Keycode == Key.Pageup) { StepPage(false); return; }
+        if (k.Keycode == Key.Pagedown) { StepPage(true); return; }
         if (_session.Current.Sealed) return;
 
         // Undo: Ctrl+Z. Redo: Ctrl+Y or Ctrl+Shift+Z. Works with every tool.
@@ -284,6 +312,16 @@ public partial class LogbookScreen : Node
         if (_session.Items.Current == Tool.Select && k.Keycode is Key.Delete or Key.Backspace)
         {
             _session.Items.DeleteSelected();
+            return;
+        }
+        // Bold / italic / underline shortcuts work from any tool (they switch to writing).
+        if (ctrl && k.Keycode is Key.B or Key.I or Key.U)
+        {
+            _session.Items.Current = Tool.Text;
+            if (k.Keycode == Key.B) ed.ApplyStyle(s => s with { Bold = !s.Bold });
+            if (k.Keycode == Key.I) ed.ApplyStyle(s => s with { Italic = !s.Italic });
+            if (k.Keycode == Key.U) ed.ApplyStyle(s => s with { Underline = !s.Underline });
+            _toolbar.Refresh();
             return;
         }
         if (_session.Items.Current != Tool.Text) return;
@@ -300,9 +338,6 @@ public partial class LogbookScreen : Node
             case Key.Delete: ed.DeleteForward(); break;
             case Key.Enter or Key.KpEnter: ed.NewParagraph(); break;
             case Key.A when ctrl: ed.SelectAll(); break;
-            case Key.B when ctrl: ed.ApplyStyle(s => s with { Bold = !s.Bold }); break;
-            case Key.I when ctrl: ed.ApplyStyle(s => s with { Italic = !s.Italic }); break;
-            case Key.U when ctrl: ed.ApplyStyle(s => s with { Underline = !s.Underline }); break;
             default:
                 if (!ctrl && k.Unicode >= 32)
                     ed.Insert(char.ConvertFromUtf32((int)k.Unicode));
@@ -316,6 +351,7 @@ public partial class LogbookScreen : Node
     {
         int page = _session.Text.CaretRect().page;
         if (page < _left || page > _left + 1) TurnTo(SpreadFor(page));
+        else if (_view.Single) ShowSide(page == _left ? -1 : 1);   // one page: sweep to the caret's page
     }
 
     private void OnSessionChanged()
@@ -329,17 +365,31 @@ public partial class LogbookScreen : Node
 
     // ---- Pictures ------------------------------------------------------------------
 
-    private void AskForPicture()
+    private void AskForPicture() => OpenPictureDialog("Insert a picture", InsertPicture);
+
+    private void AskForSticker() => OpenPictureDialog("Add a sticker (saved for later)", AddSticker);
+
+    /// <summary>Saves a picture as a sticker in the library, and picks it.</summary>
+    public void AddSticker(string path)
+    {
+        if (Image.LoadFromFile(path) == null) { ShowStatus("Could not open that picture."); return; }
+        string id = StickerLibrary.Import(path);
+        _toolbar.FillStickerMenu();
+        _toolbar.UseSticker(id);
+        ShowStatus("Sticker saved. Click on the page to place it.");
+    }
+
+    private void OpenPictureDialog(string title, Action<string> onPicked)
     {
         var dlg = new FileDialog
         {
             FileMode = FileDialog.FileModeEnum.OpenFile,
             Access = FileDialog.AccessEnum.Filesystem,
             UseNativeDialog = true,
-            Title = "Insert a picture",
-            Filters = new[] { "*.png, *.jpg, *.jpeg ; Pictures" },
+            Title = title,
+            Filters = new[] { "*.png, *.jpg, *.jpeg, *.webp ; Pictures" },
         };
-        dlg.FileSelected += path => { InsertPicture(path); dlg.QueueFree(); };
+        dlg.FileSelected += path => { onPicked(path); dlg.QueueFree(); };
         dlg.Canceled += dlg.QueueFree;
         AddChild(dlg);
         dlg.PopupCentered(new Vector2I(900, 600));
@@ -350,8 +400,13 @@ public partial class LogbookScreen : Node
         Image img = Image.LoadFromFile(path);
         if (img == null) { ShowStatus("Could not open that picture."); return; }
         string file = NotebookStore.ImportImage(path);
-        int page = _session.CanEdit(_left + 1) ? _left + 1 : _left;
-        _session.Items.AddImage(page, file, new Vector2(img.GetWidth(), img.GetHeight()));
+        // On the caret's page (left or right), at the caret's height.
+        var (caretPage, caretTop, _) = _session.Text.CaretRect();
+        int page = caretPage >= _left && caretPage <= _left + 1 && _session.CanEdit(caretPage) ? caretPage
+                 : _session.CanEdit(_left) ? _left : _left + 1;
+        float y = page == caretPage ? caretTop.Y : PageGeometry.FirstRuleY;
+        _session.Items.AddImage(page, file, new Vector2(img.GetWidth(), img.GetHeight()), y);
+        _toolbar.Refresh();
     }
 
     // ---- Done: seal, PDF, GitHub -----------------------------------------------
@@ -376,6 +431,7 @@ public partial class LogbookScreen : Node
     {
         Entry entry = _session.Seal();
         NotebookStore.Save(_session.Notebook);
+        PlayStamp(entry);
         ShowStatus("Sealed. Making the PDF...", stay: true);
         try
         {
@@ -384,7 +440,8 @@ public partial class LogbookScreen : Node
             string pdf = await PdfCompiler.CompileAsync(tex, msg => ShowStatus(msg, stay: true));
             if (!_settings.GitHubReady)
             {
-                ShowStatus($"PDF saved: {pdf}\n(Sign in to GitHub in the toolbar to commit entries.)");
+                string why = _settings.GitHubToken.Length == 0 ? "Sign in to GitHub (git menu) to commit entries." : "Pick a repository in the git menu to commit entries.";
+                ShowStatus($"PDF saved: {pdf}\n{why}");
                 return;
             }
             ShowStatus("PDF ready. Committing to GitHub...", stay: true);
@@ -394,11 +451,39 @@ public partial class LogbookScreen : Node
                 $"Logbook entry {entry.Id} ({entry.Created:yyyy-MM-dd})");
             ShowStatus($"Committed: {url}");
         }
+        catch (Exception ex) when (ex.Message.Contains(" 401"))
+        {
+            _settings.SignOut();
+            ShowStatus("Entry sealed and PDF saved, but GitHub ended the sign-in. Sign in again (git menu).");
+        }
         catch (Exception ex)
         {
             ShowStatus("Entry sealed, but export failed: " + ex.Message);
             GD.PushError(ex.ToString());
         }
+    }
+
+    /// <summary>The stamp animation, landing where the stamp sits on the entry's last page.</summary>
+    private void PlayStamp(Entry entry)
+    {
+        int page = entry.LastPage;
+        bool visible = page == _left || page == _left + 1;
+        Vector2 center = Viewport / 2, target = center;
+        float endRadius = 60;
+        if (visible)
+        {
+            Vector3 w = _rig.PageToWorld(page == _left, PageCanvas.StampCenter);
+            Vector3 w2 = _rig.PageToWorld(page == _left, PageCanvas.StampCenter + new Vector2(PageCanvas.StampRadius, 0));
+            target = _camera.UnprojectPosition(w);
+            endRadius = target.DistanceTo(_camera.UnprojectPosition(w2));
+        }
+        PageCanvas.HideStampOf = entry.Id;
+        _rig.InvalidatePages();
+        DoneStampFx.Play(_ui, _camera, center, target, endRadius, entry.Id, entry.Created, () =>
+        {
+            PageCanvas.HideStampOf = -1;            // the page draws the stamp from now on
+            _rig.InvalidatePages();
+        });
     }
 
     // ---- Small UI helpers ---------------------------------------------------------

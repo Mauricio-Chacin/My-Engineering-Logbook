@@ -29,7 +29,7 @@ public class LogbookSession
     {
         Notebook = notebook;
         Text.Changed += () => Changed?.Invoke();
-        Items.Changed += () => { TextLayout.Layout(Current); Changed?.Invoke(); };
+        Items.Changed += () => { Text.Relayout(); Changed?.Invoke(); };   // pictures move text around
         StartCurrentEntry();
     }
 
