@@ -1,0 +1,318 @@
+using System;
+using System.Collections.Generic;
+using Godot;
+using MyEngineeringLogbook.Logbook.Model;
+
+namespace MyEngineeringLogbook.Logbook.Text;
+
+/// <summary>A position in the text: paragraph index + character offset.</summary>
+public readonly record struct TextPos(int Para, int Offset) : IComparable<TextPos>
+{
+    public int CompareTo(TextPos o) => Para != o.Para ? Para.CompareTo(o.Para) : Offset.CompareTo(o.Offset);
+    public static bool operator <(TextPos a, TextPos b) => a.CompareTo(b) < 0;
+    public static bool operator >(TextPos a, TextPos b) => a.CompareTo(b) > 0;
+}
+
+/// <summary>
+/// The text editing logic: caret, selection, typing, deleting and formatting.
+/// It only changes the Entry's paragraphs; it never draws anything. After each
+/// change the owner calls Relayout() so caret positions match the new layout.
+/// </summary>
+public class TextEditor
+{
+    public Entry Entry { get; private set; }
+    public List<LaidLine> Lines { get; private set; } = new();
+    public TextPos Caret { get; private set; }
+    public TextPos Anchor { get; private set; }          // other end of the selection
+    public TextStyle TypingStyle { get; private set; } = TextStyle.Default;
+
+    public bool HasSelection => Caret != Anchor;
+    public TextPos SelStart => Caret < Anchor ? Caret : Anchor;
+    public TextPos SelEnd => Caret < Anchor ? Anchor : Caret;
+
+    /// <summary>Raised after any change to the text (for redraw and autosave).</summary>
+    public event Action Changed;
+
+    public void Attach(Entry entry)
+    {
+        Entry = entry;
+        Relayout();
+        var end = new TextPos(entry.Paragraphs.Count - 1, entry.Paragraphs[^1].Length);
+        Caret = Anchor = end;
+        TypingStyle = StyleBefore(end);
+    }
+
+    public void Relayout() => Lines = TextLayout.Layout(Entry);
+
+    /// <summary>After undo/redo replaced the text: re-layout and put the caret back.</summary>
+    public void Restore(TextPos caret)
+    {
+        Relayout();
+        int para = Math.Clamp(caret.Para, 0, Entry.Paragraphs.Count - 1);
+        Caret = Anchor = new TextPos(para, Math.Clamp(caret.Offset, 0, Entry.Paragraphs[para].Length));
+        TypingStyle = StyleBefore(Caret);
+        Changed?.Invoke();
+    }
+
+    // ---- Caret placement -------------------------------------------------
+
+    public LaidLine LineOf(TextPos pos)
+    {
+        LaidLine best = null;
+        foreach (LaidLine l in Lines)
+        {
+            if (l.Para != pos.Para) continue;
+            best = l;
+            if (pos.Offset < l.End || l.LastOfParagraph) break;
+        }
+        return best;
+    }
+
+    /// <summary>Caret page and point (x, line top) for drawing it.</summary>
+    public (int page, Vector2 top, float height) CaretRect()
+    {
+        LaidLine l = LineOf(Caret);
+        return (l.Page, new Vector2(l.CaretX(Caret.Offset), l.Top + 4), l.Height - 6);
+    }
+
+    /// <summary>Puts the caret where the user clicked (page units).</summary>
+    public void PlaceAt(int page, Vector2 p, bool extend)
+    {
+        LaidLine hit = null;
+        foreach (LaidLine l in Lines)
+        {
+            if (l.Page != page) continue;
+            hit = l;                                     // last line above the click so far
+            if (p.Y < l.Top + l.Height) break;
+        }
+        TextPos pos = hit == null
+            ? (page < Entry.FirstPage ? new TextPos(0, 0) : EndPos())
+            : new TextPos(hit.Para, hit.OffsetAt(p.X));
+        MoveTo(pos, extend);
+    }
+
+    private TextPos EndPos() => new(Entry.Paragraphs.Count - 1, Entry.Paragraphs[^1].Length);
+
+    private void MoveTo(TextPos pos, bool extend)
+    {
+        Caret = pos;
+        if (!extend) Anchor = pos;
+        TypingStyle = StyleBefore(pos);
+        Changed?.Invoke();
+    }
+
+    public void MoveLeft(bool extend)
+    {
+        if (HasSelection && !extend) { MoveTo(SelStart, false); return; }
+        if (Caret.Offset > 0) MoveTo(Caret with { Offset = Caret.Offset - 1 }, extend);
+        else if (Caret.Para > 0) MoveTo(new TextPos(Caret.Para - 1, Entry.Paragraphs[Caret.Para - 1].Length), extend);
+    }
+
+    public void MoveRight(bool extend)
+    {
+        if (HasSelection && !extend) { MoveTo(SelEnd, false); return; }
+        if (Caret.Offset < Entry.Paragraphs[Caret.Para].Length) MoveTo(Caret with { Offset = Caret.Offset + 1 }, extend);
+        else if (Caret.Para < Entry.Paragraphs.Count - 1) MoveTo(new TextPos(Caret.Para + 1, 0), extend);
+    }
+
+    public void MoveVertical(int dir, bool extend)
+    {
+        LaidLine cur = LineOf(Caret);
+        int i = Lines.IndexOf(cur) + dir;
+        if (i < 0 || i >= Lines.Count) return;
+        float x = cur.CaretX(Caret.Offset);
+        MoveTo(new TextPos(Lines[i].Para, Lines[i].OffsetAt(x)), extend);
+    }
+
+    public void MoveLineEdge(bool end, bool extend)
+    {
+        LaidLine l = LineOf(Caret);
+        int off = end ? (l.LastOfParagraph ? l.End : l.End - 1) : l.Start;
+        MoveTo(Caret with { Offset = off }, extend);
+    }
+
+    public void SelectAll()
+    {
+        Anchor = new TextPos(0, 0);
+        Caret = EndPos();
+        Changed?.Invoke();
+    }
+
+    // ---- Typing and deleting ---------------------------------------------
+
+    public void Insert(string text)
+    {
+        if (HasSelection) DeleteSelection();
+        Paragraph para = Entry.Paragraphs[Caret.Para];
+        int runIndex = SplitAt(para, Caret.Offset);
+        para.Runs.Insert(runIndex, new Run { Text = text, Style = TypingStyle });
+        Normalize(para);
+        Caret = Anchor = Caret with { Offset = Caret.Offset + text.Length };
+        Commit();
+    }
+
+    public void NewParagraph()
+    {
+        if (HasSelection) DeleteSelection();
+        Paragraph para = Entry.Paragraphs[Caret.Para];
+        int runIndex = SplitAt(para, Caret.Offset);
+        var next = new Paragraph
+        {
+            // A list continues as a list; a title or subtitle is followed by body text.
+            Kind = para.Kind == BlockKind.List ? BlockKind.List : BlockKind.Body,
+            Align = para.Align,
+            Runs = para.Runs.GetRange(runIndex, para.Runs.Count - runIndex),
+        };
+        para.Runs.RemoveRange(runIndex, para.Runs.Count - runIndex);
+        if (para.Kind is BlockKind.Title or BlockKind.Subtitle)
+            TypingStyle = Fonts.Preset(BlockKind.Body);
+        if (next.Runs.Count == 0) next.Runs.Add(new Run { Style = TypingStyle });
+        Normalize(para);
+        Entry.Paragraphs.Insert(Caret.Para + 1, next);
+        Caret = Anchor = new TextPos(Caret.Para + 1, 0);
+        Commit();
+    }
+
+    public void Backspace()
+    {
+        if (HasSelection) { DeleteSelection(); Commit(); return; }
+        if (Caret.Offset > 0)
+            DeleteRange(Caret with { Offset = Caret.Offset - 1 }, Caret);
+        else if (Caret.Para > 0)
+            DeleteRange(new TextPos(Caret.Para - 1, Entry.Paragraphs[Caret.Para - 1].Length), Caret);
+        else if (Entry.Paragraphs[0].Kind != BlockKind.Body)
+            Entry.Paragraphs[0].Kind = BlockKind.Body;     // backspace at start clears a list bullet
+        Commit();
+    }
+
+    public void DeleteForward()
+    {
+        if (HasSelection) { DeleteSelection(); Commit(); return; }
+        Paragraph para = Entry.Paragraphs[Caret.Para];
+        if (Caret.Offset < para.Length)
+            DeleteRange(Caret, Caret with { Offset = Caret.Offset + 1 });
+        else if (Caret.Para < Entry.Paragraphs.Count - 1)
+            DeleteRange(Caret, new TextPos(Caret.Para + 1, 0));
+        Commit();
+    }
+
+    private void DeleteSelection() => DeleteRange(SelStart, SelEnd);
+
+    private void DeleteRange(TextPos a, TextPos b)
+    {
+        Paragraph pa = Entry.Paragraphs[a.Para];
+        Paragraph pb = Entry.Paragraphs[b.Para];
+        int ia = SplitAt(pa, a.Offset);
+        int ib = SplitAt(pb, b.Offset);
+        var tail = pb.Runs.GetRange(ib, pb.Runs.Count - ib);
+        pa.Runs.RemoveRange(ia, pa.Runs.Count - ia);
+        pa.Runs.AddRange(tail);
+        if (b.Para > a.Para)
+            Entry.Paragraphs.RemoveRange(a.Para + 1, b.Para - a.Para);
+        Normalize(pa);
+        Caret = Anchor = a;
+    }
+
+    // ---- Formatting --------------------------------------------------------
+
+    /// <summary>Changes the style of the selection, or of what will be typed next.</summary>
+    public void ApplyStyle(Func<TextStyle, TextStyle> change)
+    {
+        TypingStyle = change(TypingStyle);
+        if (!HasSelection) { Changed?.Invoke(); return; }
+
+        TextPos a = SelStart, b = SelEnd;
+        for (int p = a.Para; p <= b.Para; p++)
+        {
+            Paragraph para = Entry.Paragraphs[p];
+            int from = p == a.Para ? a.Offset : 0;
+            int to = p == b.Para ? b.Offset : para.Length;
+            int i0 = SplitAt(para, from);
+            int i1 = SplitAt(para, to);
+            for (int i = i0; i < i1; i++)
+                para.Runs[i].Style = change(para.Runs[i].Style);
+            Normalize(para);
+        }
+        Commit();
+    }
+
+    /// <summary>"Make": Title / Subtitle / List / Regular text for the caret's paragraphs.</summary>
+    public void SetKind(BlockKind kind)
+    {
+        TextStyle preset = Fonts.Preset(kind);
+        for (int p = SelStart.Para; p <= SelEnd.Para; p++)
+        {
+            Paragraph para = Entry.Paragraphs[p];
+            para.Kind = kind;
+            foreach (Run r in para.Runs)
+                r.Style = r.Style with { Face = preset.Face, Size = preset.Size, Color = preset.Color };
+        }
+        TypingStyle = TypingStyle with { Face = preset.Face, Size = preset.Size, Color = preset.Color };
+        Commit();
+    }
+
+    public void SetAlign(TextAlign align)
+    {
+        for (int p = SelStart.Para; p <= SelEnd.Para; p++)
+            Entry.Paragraphs[p].Align = align;
+        Commit();
+    }
+
+    public Paragraph CaretParagraph => Entry.Paragraphs[Caret.Para];
+
+    // ---- Run helpers ---------------------------------------------------------
+
+    /// <summary>Makes sure a run starts exactly at "offset"; returns that run's index.</summary>
+    private static int SplitAt(Paragraph para, int offset)
+    {
+        int pos = 0;
+        for (int i = 0; i < para.Runs.Count; i++)
+        {
+            Run r = para.Runs[i];
+            if (offset == pos) return i;
+            if (offset < pos + r.Text.Length)
+            {
+                int cut = offset - pos;
+                para.Runs.Insert(i + 1, new Run { Text = r.Text[cut..], Style = r.Style });
+                r.Text = r.Text[..cut];
+                return i + 1;
+            }
+            pos += r.Text.Length;
+        }
+        return para.Runs.Count;
+    }
+
+    /// <summary>Drops empty runs and merges neighbours that look the same.</summary>
+    private static void Normalize(Paragraph para)
+    {
+        TextStyle keep = para.Runs.Count > 0 ? para.Runs[0].Style : TextStyle.Default;
+        for (int i = para.Runs.Count - 1; i >= 0; i--)
+        {
+            if (para.Runs[i].Text.Length == 0 && para.Runs.Count > 1) { para.Runs.RemoveAt(i); continue; }
+            if (i > 0 && para.Runs[i - 1].Style == para.Runs[i].Style)
+            {
+                para.Runs[i - 1].Text += para.Runs[i].Text;
+                para.Runs.RemoveAt(i);
+            }
+        }
+        if (para.Runs.Count == 0) para.Runs.Add(new Run { Style = keep });
+    }
+
+    private TextStyle StyleBefore(TextPos pos)
+    {
+        Paragraph para = Entry.Paragraphs[pos.Para];
+        int acc = 0;
+        foreach (Run r in para.Runs)
+        {
+            acc += r.Text.Length;
+            if (pos.Offset <= acc && (pos.Offset > 0 || r.Text.Length == 0 || acc > 0)) return r.Style;
+        }
+        return para.Runs[^1].Style;
+    }
+
+    private void Commit()
+    {
+        Relayout();
+        Changed?.Invoke();
+    }
+}

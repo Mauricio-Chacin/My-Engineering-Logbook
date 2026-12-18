@@ -61,9 +61,19 @@ public partial class PaperButton : Node3D
     {
         Scale = Vector3.One * 0.01f;
         Visible = true;
+        GetNode<Area3D>("Body/Hitbox").InputRayPickable = true;
         Tween t = CreateTween();
         t.TweenProperty(this, "scale", Vector3.One, 0.45f)
          .SetDelay(delay).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
+    }
+
+    /// <summary>Shrink the button away and stop it from catching clicks.</summary>
+    public void Disappear()
+    {
+        GetNode<Area3D>("Body/Hitbox").InputRayPickable = false;
+        Tween t = CreateTween();
+        t.TweenProperty(this, "scale", Vector3.One * 0.01f, 0.2f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);
+        t.TweenCallback(Callable.From(Hide));
     }
 
     private void SetHover(bool on)

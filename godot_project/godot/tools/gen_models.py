@@ -398,11 +398,54 @@ def make_plant():
     return m
 
 
+# --- Animated logbook rig (used by the Log screen) ---------------------------
+# Three parts that Godot moves separately. All share these sizes, and the
+# origin of every part is ON THE SPINE (x = 0), so the cover can rotate there.
+BOOK_W, BOOK_D, COVER_T, BLOCK_T = 0.15, 0.21, 0.003, 0.008
+
+
+def make_logbook_back():
+    """Back cover + right page block + ribbon. Lies at x = 0 .. +W."""
+    w, d, ct, bt = BOOK_W, BOOK_D, COVER_T, BLOCK_T
+    m = Model(outline=0.0015)
+    m.add("ink", prism(rounded_rect(w, d, 0.012, 3, cx=w / 2), 0, ct), outline=True)
+    m.add("snow", box((w - 0.006, bt, d - 0.008), ((w - 0.006) / 2 + 0.002, ct + bt / 2, 0)), outline=True)
+    top = ct + bt + 0.0012           # just above the page surface
+    m.add("brick", beam((0.008, top, -d / 2 + 0.01), (0.008, top, d / 2), 0.006))
+    m.add("brick", beam((0.008, top, d / 2), (0.014, 0.001, d / 2 + 0.045), 0.006))
+    return m
+
+
+def make_logbook_front():
+    """Front cover + left page block, modeled OPEN (x = -W .. 0).
+    Godot rotates it 180 degrees around the spine to close the book."""
+    w, d, ct, bt = BOOK_W, BOOK_D, COVER_T, BLOCK_T
+    m = Model(outline=0.0015)
+    m.add("ink", prism(rounded_rect(w, d, 0.012, 3, cx=-w / 2), 0, ct), outline=True)
+    m.add("snow", box((w - 0.006, bt, d - 0.008), (-(w - 0.006) / 2 - 0.002, ct + bt / 2, 0)), outline=True)
+    return m
+
+
+def make_logbook_band():
+    """Elastic band around the CLOSED book (hidden when it opens)."""
+    w, d, ct, bt = BOOK_W, BOOK_D, COVER_T, BLOCK_T
+    h = 2 * (ct + bt)
+    m = Model(outline=0)
+    x = w - 0.022
+    m.add("brick_band", box((0.006, 0.0015, d + 0.002), (x, h + 0.0007, 0)))
+    m.add("brick_band", box((0.006, 0.0015, d + 0.002), (x, -0.0007, 0)))
+    m.add("brick_band", box((0.006, h + 0.003, 0.0015), (x, h / 2, d / 2 + 0.0008)))
+    m.add("brick_band", box((0.006, h + 0.003, 0.0015), (x, h / 2, -d / 2 - 0.0008)))
+    return m
+
+
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     PAL["brick_band"] = "#47454A"     # elastic band: a touch lighter than the cover so it reads
     for name, fn in [("desk", make_desk), ("logbook", make_logbook),
                      ("logbook_open", make_logbook_open), ("plant", make_plant),
+                     ("logbook_back", make_logbook_back), ("logbook_front", make_logbook_front),
+                     ("logbook_band", make_logbook_band),
                      ("corkboard", make_corkboard), ("laptop", make_laptop),
                      ("cutting_board", make_cutting_board), ("chair", make_chair),
                      ("bookshelf", make_bookshelf)]:

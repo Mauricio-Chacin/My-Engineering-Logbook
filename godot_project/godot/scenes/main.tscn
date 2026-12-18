@@ -3,7 +3,7 @@
 [ext_resource type="Script" path="res://scripts/Main.cs" id="e1"]
 [ext_resource type="PackedScene" path="res://scenes/paper_button.tscn" id="e2"]
 [ext_resource type="PackedScene" path="res://assets/models/desk.glb" id="e3"]
-[ext_resource type="PackedScene" path="res://assets/models/logbook.glb" id="e4"]
+[ext_resource type="Script" path="res://scripts/Logbook/Book/BookRig.cs" id="e4"]
 [ext_resource type="PackedScene" path="res://assets/models/corkboard.glb" id="e5"]
 [ext_resource type="PackedScene" path="res://assets/models/laptop.glb" id="e6"]
 [ext_resource type="PackedScene" path="res://assets/models/cutting_board.glb" id="e7"]
@@ -292,8 +292,9 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.18)
 [node name="Laptop" type="Node3D" parent="Room" instance=ExtResource("e6")]
 transform = Transform3D(0.99281, 0, 0.11971, 0, 1, 0, -0.11971, 0, 0.99281, -0.5, 0.74, -1.23)
 
-[node name="Logbook" type="Node3D" parent="Room" instance=ExtResource("e4")]
-transform = Transform3D(0.98384, 0, -0.17903, 0, 1, 0, 0.17903, 0, 0.98384, 0, 0.74, -1.1)
+[node name="Logbook" type="Node3D" parent="Room"]
+transform = Transform3D(0.98384, 0, -0.17903, 0, 1, 0, 0.17903, 0, 0.98384, -0.0738, 0.74, -1.1134)
+script = ExtResource("e4")
 
 [node name="CuttingBoard" type="Node3D" parent="Room" instance=ExtResource("e7")]
 transform = Transform3D(0.9982, 0, -0.059964, 0, 1, 0, 0.059964, 0, 0.9982, 0.5, 0.74, -1.2)

@@ -1,0 +1,262 @@
+using System.Collections.Generic;
+using Godot;
+using MyEngineeringLogbook.Logbook.Model;
+using MyEngineeringLogbook.Logbook.Text;
+
+namespace MyEngineeringLogbook.Logbook.Pages;
+
+/// <summary>
+/// Draws ONE logbook page: the paper (ruled lines, margin, electronic-symbols
+/// strip, page number, folded corner) and then its content (text, drawings,
+/// shapes, pictures, stickers, caret and selection).
+///
+/// It lives inside a SubViewport whose image is shown on the 3D page, so the
+/// page is real 3D paper (it bends with the page flip) but is drawn with
+/// simple 2D calls. It only redraws when something changed (no per-frame work).
+/// </summary>
+public partial class PageCanvas : Control
+{
+    public int PageNumber;
+    public LogbookSession Session;
+    public bool ShowCaret;
+    public bool CanTurnBack = true;
+
+    private static readonly Color Paper = new("FFFDF8");
+    private static readonly Color RuleColor = new(0.50f, 0.69f, 0.74f, 0.45f);
+    private static readonly Color MarginColor = new(0.85f, 0.46f, 0.53f, 0.55f);
+    private static readonly Color Taupe = new("A68577");
+    private static readonly Color Red = new("A93A38");
+    private static readonly Color Flap = new("E8DBC3");
+    private static readonly Color SelectionColor = new(0.18f, 0.46f, 0.56f, 0.22f);
+
+    private static Texture2D _symbols;
+    private static Font _numberFont;
+    private static readonly Dictionary<string, Texture2D> Textures = new();
+
+    public override void _Ready()
+    {
+        _symbols ??= GD.Load<Texture2D>("res://assets/textures/logbook/margin_symbols.png");
+        _numberFont ??= new FontVariation
+        {
+            BaseFont = GD.Load<FontFile>("res://assets/fonts/Fraunces-Variable.ttf"),
+            VariationTransform = new Transform2D(new Vector2(1, 0), new Vector2(0.2f, 1), Vector2.Zero),
+        };
+        Size = PageGeometry.Size;
+        MouseFilter = MouseFilterEnum.Ignore;
+    }
+
+    public override void _Draw()
+    {
+        DrawPaper();
+        if (Session == null) return;
+        DrawSelection();
+        foreach (LaidLine line in Session.LinesOn(PageNumber))
+            DrawTextLine(line);
+        foreach (Item it in Session.ItemsOn(PageNumber))
+            DrawItem(it);
+        if (Session.Items.Preview is { } prev && prev.Page == PageNumber)
+            DrawItem(prev);
+        DrawSelectedItem();
+        if (Session.IsSealEndPage(PageNumber))
+            DrawSeal();
+        DrawCaret();
+    }
+
+    // ---- Paper ---------------------------------------------------------------
+
+    private void DrawPaper()
+    {
+        float w = PageGeometry.Width, h = PageGeometry.Height;
+        bool left = PageGeometry.IsLeftPage(PageNumber);
+        DrawRect(new Rect2(0, 0, w, h), Paper);
+
+        // Soft shade toward the spine, so the two pages read as curved paper.
+        for (int i = 0; i < 6; i++)
+        {
+            float x = left ? w - (i + 1) * 7 : i * 7;
+            DrawRect(new Rect2(x, 0, 7, h), new Color(0.45f, 0.38f, 0.30f, 0.035f * (6 - i)));
+        }
+
+        for (float y = PageGeometry.FirstRuleY; y <= PageGeometry.LastRuleY + 0.5f; y += PageGeometry.Rule)
+            DrawLine(new Vector2(24, y), new Vector2(w - 24, y), RuleColor, 1.2f);
+        DrawLine(new Vector2(PageGeometry.MarginX, PageGeometry.FirstRuleY - PageGeometry.Rule),
+                 new Vector2(PageGeometry.MarginX, PageGeometry.LastRuleY), MarginColor, 1.5f);
+
+        if (_symbols != null)
+        {
+            float sw = 520f, sh = sw * _symbols.GetHeight() / _symbols.GetWidth();
+            DrawTextureRect(_symbols, new Rect2(PageGeometry.TextLeft, PageGeometry.SymbolsY, sw, sh), false);
+        }
+
+        // Page number in the right corner (left of the folded corner on right pages).
+        string num = PageNumber.ToString();
+        float nx = left ? w - 40 : w - 40 - PageGeometry.CornerSize;
+        Vector2 nsize = _numberFont.GetStringSize(num, HorizontalAlignment.Left, -1, 26);
+        DrawString(_numberFont, new Vector2(nx - nsize.X, h - 30), num, HorizontalAlignment.Left, -1, 26, Taupe);
+
+        DrawTurnCorner(left);
+    }
+
+    /// <summary>Folded-in corner with an arrow: the page-turn button.</summary>
+    private void DrawTurnCorner(bool left)
+    {
+        if (left && !CanTurnBack) return;
+        float h = PageGeometry.Height, c = PageGeometry.CornerSize, w = PageGeometry.Width;
+        Vector2 Corner(float x, float y) => left ? new Vector2(x, h - y) : new Vector2(w - x, h - y);
+
+        DrawColoredPolygon(new[] { Corner(0, c), Corner(0, 0), Corner(c, 0) }, new Color(0.25f, 0.2f, 0.18f, 0.18f));
+        var flap = new[] { Corner(0, c), Corner(c, 0), Corner(c * 0.82f, c * 0.82f) };
+        DrawColoredPolygon(flap, Flap);
+        DrawPolyline(new[] { flap[0], flap[1], flap[2], flap[0] }, new Color(0.35f, 0.3f, 0.27f, 0.6f), 1.5f, true);
+
+        // Arrow pointing out of the page (back on the left, forward on the right).
+        Vector2 a = Corner(c * 0.62f, c * 0.62f), b = Corner(c * 0.22f, c * 0.22f);
+        DrawLine(a, b, Red, 3f, true);
+        Vector2 dir = (b - a).Normalized(), side = new(-dir.Y, dir.X);
+        DrawLine(b, b - dir * 12 + side * 8, Red, 3f, true);
+        DrawLine(b, b - dir * 12 - side * 8, Red, 3f, true);
+    }
+
+    private void DrawSeal()
+    {
+        var center = new Vector2(560, 770);
+        DrawCircle(center, 62, new Color(Red, 0.9f));
+        DrawArc(center, 52, 0, Mathf.Tau, 40, new Color("F5EAD4"), 3f, true);
+        Font f = Fonts.Get(new TextStyle { Face = FontFace.Abril, Size = 30 });
+        Vector2 s = f.GetStringSize("SEALED", HorizontalAlignment.Left, -1, 26);
+        DrawString(f, center + new Vector2(-s.X / 2, 9), "SEALED", HorizontalAlignment.Left, -1, 26, new Color("F5EAD4"));
+    }
+
+    // ---- Text ------------------------------------------------------------------
+
+    private void DrawTextLine(LaidLine line)
+    {
+        if (line.Bullet)
+        {
+            float size = line.Glyphs.Count > 0 ? line.Glyphs[0].Style.Size : 19;
+            DrawCircle(new Vector2(line.Left - 14, line.Baseline - size * 0.32f), 3.2f, new Color("29282A"));
+        }
+        foreach (Glyph g in line.Glyphs)
+        {
+            TextStyle s = g.Style;
+            if (!string.IsNullOrEmpty(s.Highlight))
+                DrawRect(new Rect2(g.X, line.Top + 3, g.Advance + 0.5f, line.Height - 4), new Color(s.Highlight));
+        }
+        foreach (Glyph g in line.Glyphs)
+        {
+            TextStyle s = g.Style;
+            var color = new Color(s.Color);
+            DrawString(Fonts.Get(s), new Vector2(g.X, line.Baseline), g.Ch, HorizontalAlignment.Left, -1, s.Size, color);
+            if (s.Underline)
+                DrawLine(new Vector2(g.X, line.Baseline + 3), new Vector2(g.X + g.Advance, line.Baseline + 3), color, 1.5f);
+        }
+    }
+
+    private void DrawSelection()
+    {
+        TextEditor ed = Session.Text;
+        if (!ed.HasSelection || !Session.CanEdit(PageNumber)) return;
+        TextPos a = ed.SelStart, b = ed.SelEnd;
+        foreach (LaidLine l in Session.LinesOn(PageNumber))
+        {
+            var ls = new TextPos(l.Para, l.Start);
+            var le = new TextPos(l.Para, l.LastOfParagraph ? l.End + 1 : l.End);
+            if (le < a || ls > b || (le.CompareTo(a) == 0)) continue;
+            float x0 = a > ls ? l.CaretX(a.Offset) : l.Left;
+            float x1 = b < le && b.Para == l.Para ? l.CaretX(b.Offset) : l.CaretX(l.End) + (l.LastOfParagraph ? 6 : 0);
+            DrawRect(new Rect2(x0, l.Top + 2, x1 - x0, l.Height - 2), SelectionColor);
+        }
+    }
+
+    private void DrawCaret()
+    {
+        if (!ShowCaret || Session.Items.Current != Tools.Tool.Text || !Session.CanEdit(PageNumber)) return;
+        var (page, top, height) = Session.Text.CaretRect();
+        if (page != PageNumber) return;
+        DrawLine(top, top + new Vector2(0, height), Red, 2f);
+    }
+
+    // ---- Free items ---------------------------------------------------------
+
+    private void DrawItem(Item it)
+    {
+        var color = new Color(it.Color);
+        switch (it)
+        {
+            case StrokeItem s:
+                var pts = new List<Vector2>(s.Points());
+                if (pts.Count == 1) DrawCircle(pts[0], s.Width / 2, color);
+                else DrawPolyline(pts.ToArray(), color, s.Width, true);
+                break;
+            case LineItem l:
+                DrawLine(l.A, l.B, color, l.Width, true);
+                if (l.Arrow && l.A.DistanceTo(l.B) > 1)
+                {
+                    Vector2 d = (l.B - l.A).Normalized(), n = new(-d.Y, d.X);
+                    DrawColoredPolygon(new[] { l.B + d * 2, l.B - d * 16 + n * 8, l.B - d * 16 - n * 8 }, color);
+                }
+                break;
+            case ShapeItem sh:
+                DrawPolyline(ShapeOutline(sh), color, sh.Width, true);
+                break;
+            case ImageItem img:
+                if (Load(Model.NotebookStore.ImagesDir + "/" + img.File) is { } tex)
+                    DrawTextureRect(tex, img.Rect, false);
+                break;
+            case StickerItem st:
+                if (Load($"res://assets/textures/stickers/{st.Id}.png") is { } stex)
+                    DrawTextureRect(stex, st.Rect, false);
+                break;
+        }
+    }
+
+    /// <summary>Points around a shape (also used by the PDF export).</summary>
+    public static Vector2[] ShapeOutline(ShapeItem sh)
+    {
+        Rect2 r = sh.Rect;
+        switch (sh.Shape)
+        {
+            case ShapeKind.Rectangle:
+                return new[] { r.Position, new Vector2(r.End.X, r.Position.Y), r.End, new Vector2(r.Position.X, r.End.Y), r.Position };
+            case ShapeKind.Triangle:
+                var top = new Vector2(r.GetCenter().X, r.Position.Y);
+                return new[] { top, r.End, new Vector2(r.Position.X, r.End.Y), top };
+            default:                                   // ellipse and circle
+                var pts = new Vector2[49];
+                for (int i = 0; i <= 48; i++)
+                {
+                    float a = i * Mathf.Tau / 48;
+                    pts[i] = r.GetCenter() + new Vector2(Mathf.Cos(a) * r.Size.X / 2, Mathf.Sin(a) * r.Size.Y / 2);
+                }
+                return pts;
+        }
+    }
+
+    private void DrawSelectedItem()
+    {
+        Item sel = Session.Items.Selected;
+        if (sel == null || sel.Page != PageNumber) return;
+        Rect2 r = sel.Bounds().Grow(4);
+        var c = new Color("2F7690");
+        DrawDashedLine(r.Position, new Vector2(r.End.X, r.Position.Y), c, 2, 8);
+        DrawDashedLine(new Vector2(r.End.X, r.Position.Y), r.End, c, 2, 8);
+        DrawDashedLine(r.End, new Vector2(r.Position.X, r.End.Y), c, 2, 8);
+        DrawDashedLine(new Vector2(r.Position.X, r.End.Y), r.Position, c, 2, 8);
+        if (Session.Items.HandleRect() is { } h)
+            DrawRect(h, c);
+    }
+
+    private static Texture2D Load(string path)
+    {
+        if (Textures.TryGetValue(path, out Texture2D t)) return t;
+        if (path.StartsWith("res://"))
+            t = GD.Load<Texture2D>(path);
+        else
+        {
+            Image img = Image.LoadFromFile(path);
+            t = img == null ? null : ImageTexture.CreateFromImage(img);
+        }
+        Textures[path] = t;
+        return t;
+    }
+}

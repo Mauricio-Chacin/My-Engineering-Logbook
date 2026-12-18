@@ -1,6 +1,7 @@
 # My Engineering Logbook (Godot project)
 
-Phase 2.3/2.4: first Godot build, with the 2.4 corrections. The intro (top-down room, title, date, *press any
+Phase 2.5: the **Log** button now opens the logbook (see *The logbook* below).
+Earlier phases: the intro (top-down room, title, date, *press any
 key to start*), the camera move to the desk, and the three floating paper
 buttons. Built with **Godot 4.8 (.NET / C#)** and the **Compatibility**
 renderer, which is the lightest renderer and runs on older laptops.
@@ -13,6 +14,59 @@ renderer, which is the lightest renderer and runs on older laptops.
 1. Install the **.NET SDK 10** (Godot 4.8 needs it) and **Godot 4.8 .NET**.
 2. Open Godot, *Import*, and pick `project.godot`.
 3. Press **F5**. Any key, click or tap starts the move to the desk.
+
+## The logbook (Phase 2.5)
+
+![Editing](docs/shot_5_log_editing.png)
+
+Click **Log** on the desk: the book slides in front of you, the camera rises
+above it and the cover swings open. Video: `docs/log_preview.mp4`. Sample PDF:
+`docs/sample_entry.pdf`.
+
+- **Type** anywhere on your entry's pages. Text snaps to the ruled lines, moves
+  from the left page to the right page, and turns the page by itself at the end.
+  Ctrl+B / Ctrl+I / Ctrl+U, Ctrl+A, arrows, Home/End, PageUp/PageDown work.
+- **Toolbar** (washi tape): MAKE (title, subtitle, list, text), font (Jost or
+  handwriting), size, B/I/U, text color and highlight (color wheels), align,
+  picture, draw, eraser, select (drag to move, blue square to resize, Delete
+  to remove), stickers, line/arrow, shapes, GitHub settings, and the **DONE** seal.
+- **Folded corners** with the red arrows turn the page. **Esc** goes back to the desk.
+- **DONE** seals the entry (read-only), writes `entry.tex`, builds the PDF and,
+  if GitHub is set up, commits it to `<repo>/<branch>/<folder>/<date>_entry-NNN.pdf`.
+- Everything autosaves to the user folder (`user://logbook/notebook.json`;
+  on Windows `%APPDATA%/Godot/app_userdata/My Engineering Logbook`).
+- **Page numbers:** page 1 is the lone right page inside the cover, so entries
+  start on page 2 and the toolbar always spans a full two-page spread.
+
+- **Undo / redo:** Ctrl+Z, and Ctrl+Y (or Ctrl+Shift+Z). A burst of typing
+  undoes as one step; every stroke, shape or move is its own step.
+
+**PDF engine: Tectonic.** Nothing to install: the first time you press DONE the
+app downloads the official Tectonic release (about 20 MB) into its user folder,
+and Tectonic downloads the LaTeX packages it needs on its first run. So the
+first PDF takes a minute and needs internet; later ones are quick. If Tectonic
+is already on your PATH, that one is used.
+
+**GitHub sign-in (one-time setup, about 2 minutes):**
+1. On GitHub: *Settings > Developer settings > OAuth Apps > New OAuth App*.
+   Name: `My Engineering Logbook`. Homepage URL and callback URL: any valid URL,
+   for example `https://github.com` (the device flow doesn't use them).
+2. Tick **Enable Device Flow**, save, and copy the **Client ID**.
+   (You don't need a client secret.)
+3. Paste it in `scripts/Logbook/Export/GitHubAuth.cs` (`ClientId`), or set the
+   environment variable `LOGBOOK_GITHUB_CLIENT_ID`.
+
+Then in the app, open the git menu and press **Sign in with GitHub**. The app
+copies a short code and opens github.com/login/device. Paste the code there and
+approve. Back in the app, pick the repository, branch and folder, and press
+**Use this repository**. The token is stored encrypted (Windows: DPAPI, tied to
+your Windows account; Linux/macOS: encrypted with a key tied to this machine),
+never in settings.json. *Sign out* deletes it. Only the PDFs are committed.
+
+**Developer test drive:** `godot --path . -- --demo` plays the whole flow by
+itself (scripts/Dev/DemoScript.cs), including an undo/redo check. To test the
+sign-in and commit offline, run `python3 tools/fake_github.py` and start the app
+with `LOGBOOK_GITHUB_API=http://127.0.0.1:8765 LOGBOOK_GITHUB_WEB=http://127.0.0.1:8765 LOGBOOK_GITHUB_CLIENT_ID=test`.
 
 ## Folder layout
 
@@ -28,6 +82,17 @@ scripts/                   C# code (one class per file)
   PaperButton.cs           Bobbing, hover and click of one paper button
   ToonMaterials.cs         Turns every plain-colored mesh into the toon shader
   ApplyToon.cs             Same, as a node you can drop into test scenes
+  Dev/DemoScript.cs        Plays the app by itself (godot -- --demo), for testing
+  Logbook/                 The logbook, split by job:
+    LogbookScreen.cs       Opening animation, input, page turns, Done
+    LogbookSession.cs      The open notebook: current entry, text editor, item tools
+    Model/                 Data (entries, paragraphs, items) and saving to JSON
+    Text/                  Fonts, line layout on the ruled grid, text editing
+    Tools/ItemTools.cs     Draw, eraser, select, line, shape, sticker, picture
+    Pages/                 Page size constants and the 2D page drawing
+    Book/BookRig.cs        The 3D book: hinge, page quads, page-turn sheet
+    UI/                    Washi-tape toolbar, accordion menus, DONE seal
+    Export/                LaTeX writer, PDF compiler, GitHub commit, settings
 shaders/toon.gdshader      Two-tone cel shader with palette-tinted shadows
 assets/
   models/*.glb             Low-poly models: desk, logbook (closed + open), cork board,
@@ -35,8 +100,11 @@ assets/
   models/*_0.png           Each model's color texture (UV atlas). Edit it to recolor the model
   textures/*.png           Flat 2D cards: floor, rug, window landscape, postcard paper,
                            postage stamp and date stamp
+  ui/icons/*.png           Toolbar icons
+  textures/logbook/        Electronic-symbols strip for the page margin
+  textures/stickers/       Prototype stickers ("It works!", "Tested")
   ui/buttons/*.svg         The approved paper buttons (title text is a Label3D on top)
-  fonts/                   Abril Fatface, Fraunces, Jost (all SIL Open Font License)
+  fonts/                   Abril Fatface, Fraunces, Jost, Pacifico (handwriting) (all SIL Open Font License)
 tools/                     Python generators for the models and textures
 docs/                      Screenshots and the intro video
 ```

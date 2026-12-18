@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using MyEngineeringLogbook.Logbook.Model;
+using MyEngineeringLogbook.Logbook.Text;
+using MyEngineeringLogbook.Logbook.Tools;
+
+namespace MyEngineeringLogbook.Logbook;
+
+/// <summary>
+/// Everything about the open logbook that is not 3D or UI: the notebook, the
+/// entry being written, its text editor and item tools, and which page shows
+/// what. Pages and the toolbar read from here; the screen calls into it.
+/// </summary>
+public class LogbookSession
+{
+    public Notebook Notebook { get; }
+    public Entry Current { get; private set; }
+    public TextEditor Text { get; } = new();
+    public ItemTools Items { get; } = new();
+    public UndoHistory History { get; } = new();
+
+    /// <summary>Raised whenever something visible changed.</summary>
+    public event Action Changed;
+
+    // Layouts of sealed entries never change, so they are computed once.
+    private readonly Dictionary<Entry, List<LaidLine>> _sealedLines = new();
+
+    public LogbookSession(Notebook notebook)
+    {
+        Notebook = notebook;
+        Text.Changed += () => Changed?.Invoke();
+        Items.Changed += () => { TextLayout.Layout(Current); Changed?.Invoke(); };
+        StartCurrentEntry();
+    }
+
+    private void StartCurrentEntry()
+    {
+        Current = Notebook.CurrentEntry();
+        Text.Attach(Current);
+        Items.Attach(Current);
+        History.Reset(Current, Text.Caret);
+    }
+
+    /// <summary>Remember the entry as it is now (see UndoHistory).</summary>
+    public void Checkpoint()
+    {
+        if (!Current.Sealed) History.Checkpoint(Current, Text.Caret);
+    }
+
+    public void Undo() => Apply(History.Undo(Current, Text.Caret));
+    public void Redo() => Apply(History.Redo(Current, Text.Caret));
+
+    private void Apply(TextPos? caret)
+    {
+        if (caret == null || Current.Sealed) return;
+        Items.Attach(Current);           // drops the selection: it pointed at old items
+        Text.Restore(caret.Value);       // re-layout + redraw
+    }
+
+    public bool CanEdit(int page) => !Current.Sealed && page >= Current.FirstPage;
+
+    public IEnumerable<LaidLine> LinesOn(int page)
+    {
+        Entry e = page >= Current.FirstPage ? Current : Notebook.EntryAt(page);
+        if (e == null) yield break;
+        List<LaidLine> lines = e == Current ? Text.Lines : SealedLines(e);
+        foreach (LaidLine l in lines)
+            if (l.Page == page) yield return l;
+    }
+
+    public IEnumerable<Item> ItemsOn(int page)
+    {
+        Entry e = page >= Current.FirstPage ? Current : Notebook.EntryAt(page);
+        if (e == null) yield break;
+        foreach (Item it in e.Items)
+            if (it.Page == page) yield return it;
+    }
+
+    /// <summary>True on the last page of a sealed entry (where the seal is drawn).</summary>
+    public bool IsSealEndPage(int page)
+    {
+        Entry e = Notebook.EntryAt(page);
+        return e != null && e.Sealed && e.LastPage == page;
+    }
+
+    private List<LaidLine> SealedLines(Entry e)
+    {
+        if (!_sealedLines.TryGetValue(e, out List<LaidLine> lines))
+            _sealedLines[e] = lines = TextLayout.Layout(e);
+        return lines;
+    }
+
+    /// <summary>Done: the entry becomes read-only. Returns the sealed entry.</summary>
+    public Entry Seal()
+    {
+        Entry done = Current;
+        done.Sealed = true;
+        _sealedLines.Remove(done);
+        StartCurrentEntry();               // the next entry starts on the next free page
+        Changed?.Invoke();
+        return done;
+    }
+}

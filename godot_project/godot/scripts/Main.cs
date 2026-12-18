@@ -1,5 +1,7 @@
 using Godot;
 using System;
+using MyEngineeringLogbook.Logbook;
+using MyEngineeringLogbook.Logbook.Book;
 
 namespace MyEngineeringLogbook;
 
@@ -16,7 +18,7 @@ namespace MyEngineeringLogbook;
 /// </summary>
 public partial class Main : Node3D
 {
-    private enum State { RoomOnly, WaitingForStart, MovingToDesk, AtDesk }
+    private enum State { RoomOnly, WaitingForStart, MovingToDesk, AtDesk, InLog }
 
     [Export] public float BlankSeconds = 1.0f;
     [Export] public float FadeInSeconds = 1.0f;
@@ -28,6 +30,7 @@ public partial class Main : Node3D
     private Control _titleCard, _dateTag, _stamp, _roomCover, _pressToStart;
     private PaperButton[] _buttons;
     private Tween _pulse;
+    private LogbookScreen _logbook;
 
     public override void _Ready()
     {
@@ -57,6 +60,14 @@ public partial class Main : Node3D
             b.Visible = false;
             b.Pressed += OnMenuPressed;
         }
+
+        // The Log screen drives the 3D logbook on the desk (Room/Logbook).
+        _logbook = new LogbookScreen { Name = "LogbookScreen" };
+        AddChild(_logbook);
+        _logbook.Setup(_camera, GetNode<BookRig>("Room/Logbook"));
+        _logbook.Closed += OnLogClosed;
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo") >= 0)
+            AddChild(new Dev.DemoScript());   // developer test drive (see scripts/Dev)
 
         // Today's date, e.g. "DEC 17". Uses the computer's clock and language.
         GetNode<Label>("UI/DateTag/VBox/Date").Text = DateTime.Now.ToString("MMM d").ToUpper();
@@ -90,7 +101,7 @@ public partial class Main : Node3D
         _pulse.TweenProperty(_pressToStart, "modulate:a", 1.0f, 0.8f);
 
         // Optional: "godot -- --autostart" skips the wait (used to record videos).
-        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--autostart") >= 0)
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--autostart") >= 0 || Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo") >= 0)
             GetTree().CreateTimer(1.0).Timeout += StartMoveToDesk;
     }
 
@@ -150,7 +161,19 @@ public partial class Main : Node3D
 
     private void OnMenuPressed(string id)
     {
-        // Placeholder until the menus exist.
-        GD.Print($"Open menu: {id}");
+        if (_state != State.AtDesk) return;
+        if (id == "log")
+        {
+            _state = State.InLog;
+            foreach (PaperButton b in _buttons) b.Disappear();
+            _logbook.Open();
+        }
+        else
+            GD.Print($"Menu not built yet: {id}");   // Settings and Custom come later
+    }
+
+    private void OnLogClosed()
+    {
+        OnArrivedAtDesk();   // back at the desk: buttons pop in again
     }
 }
