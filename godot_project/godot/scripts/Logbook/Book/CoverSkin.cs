@@ -63,6 +63,18 @@ public partial class CoverSkin : Node3D
     public void SetBaseColor(Color c) => _mat.SetShaderParameter("base_color", c);
     public void SetPaint(Texture2D paint) => _mat.SetShaderParameter("paint_tex", paint);
 
+    /// <summary>Material finish: stitch = stitched edge (leather), gloss = shiny sheen (vinyl).
+    /// sizeCm and cornerCm let the stitches follow the cover edge and its rounded front corners.</summary>
+    public void SetFinish(float stitch, float gloss, Vector2 sizeCm, float cornerCm)
+    {
+        _mat.SetShaderParameter("stitch", stitch);
+        _mat.SetShaderParameter("gloss", gloss);
+        _mat.SetShaderParameter("cover_size_cm", sizeCm);
+        _mat.SetShaderParameter("corner_cm", cornerCm);
+        // the front cover's round corners are on its right (away from the spine), the back's on its left
+        _mat.SetShaderParameter("round_right", !_back);
+    }
+
     public void SetGrain(Texture2D grain, float strength, Vector2 tiles)
     {
         _mat.SetShaderParameter("grain_tex", grain);
@@ -88,13 +100,19 @@ public partial class CoverSkin : Node3D
         float inset = 0.0006f, hw = w / 2 - inset, hd = d / 2 - inset;
         float rr = Mathf.Clamp(r - inset, 0f, Mathf.Min(hw, hd));
         var outline = new List<Vector2>();
-        (float cx, float cz, float a0)[] corners = { (hw - rr, hd - rr, 0), (-hw + rr, hd - rr, 90), (-hw + rr, -hd + rr, 180), (hw - rr, -hd + rr, 270) };
-        foreach (var (cx, cz, a0) in corners)
+        // Only the front corners are round; the spine is on the left of the
+        // front cover (view space) and on the right of the back cover.
+        float rRight = _back ? 0f : rr, rLeft = _back ? rr : 0f;
+        (float r, float sx, float sz, float a0)[] corners = { (rRight, 1, 1, 0), (rLeft, -1, 1, 90), (rLeft, -1, -1, 180), (rRight, 1, -1, 270) };
+        foreach (var (cr, sx, sz, a0) in corners)
+        {
+            float cx = sx * (hw - cr), cz = sz * (hd - cr);
             for (int k = 0; k <= 6; k++)
             {
                 float a = Mathf.DegToRad(a0 + 90f * k / 6f);
-                outline.Add(new Vector2(cx + rr * Mathf.Cos(a), cz + rr * Mathf.Sin(a)));
+                outline.Add(new Vector2(cx + cr * Mathf.Cos(a), cz + cr * Mathf.Sin(a)));
             }
+        }
 
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
@@ -148,17 +166,23 @@ public partial class CoverSkin : Node3D
             if (!string.IsNullOrEmpty(s.Text))
             {
                 // Hand-written text on the string tag, lying flat on the sticker.
+                // Fit the text inside the tag's paper body (the part right of the
+                // string hole: about 64 % of the picture wide, 28 % tall):
+                // short text is big, long text shrinks so it never spills out.
+                var font = GD.Load<FontFile>("res://assets/fonts/Pacifico-Regular.ttf");
+                float textW = font.GetStringSize(s.Text, HorizontalAlignment.Left, -1, 64).X;   // width at 64 px
+                float pixel = Mathf.Min(size.X * 0.6f / Mathf.Max(1f, textW),     // fits the width
+                                        size.Y * 0.26f / (64f * 1.2f));          // fits the height
                 var label = new Label3D
                 {
                     Text = s.Text,
-                    Font = GD.Load<FontFile>("res://assets/fonts/Pacifico-Regular.ttf"),
+                    Font = font,
                     FontSize = 64,
-                    PixelSize = size.X * 0.075f / 64f,          // text about 7.5 % of the tag width tall
+                    PixelSize = pixel,
                     Modulate = new Color("29282A"),
                     OutlineSize = 0,
-                    Position = new Vector3(size.X * 0.08f, 0.0002f, 0),
+                    Position = new Vector3(size.X * 0.097f, 0.0002f, 0),     // center of the paper body
                     Rotation = new Vector3(-Mathf.Pi / 2, 0, 0),
-                    Width = 600,
                     AlphaCut = Label3D.AlphaCutMode.Discard,
                 };
                 quad.AddChild(label);

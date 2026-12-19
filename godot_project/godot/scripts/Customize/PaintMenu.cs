@@ -6,25 +6,31 @@ using MyEngineeringLogbook.Logbook.UI;
 namespace MyEngineeringLogbook.Customize;
 
 /// <summary>
-/// Menu 3, "Paint":
+/// Menu 3, "Paint" (everything on the cutting mat):
 ///   - a tilted paint palette (left): click a paint blob to pick its color, or
 ///     the color wheel for a custom color;
 ///   - the logbook in the middle: paint on the cover with the mouse;
-///   - a tray at the bottom with 3 tools: brush (3 sizes), paint bucket
+///   - a column of 3 tools on the right: brush (3 sizes), paint bucket
 ///     (fill one area, or the whole cover), eraser;
-///   - Flip cover (front / back), and DONE.
-/// The mouse pointer becomes a paintbrush whose tip shows the chosen color.
+///   - the COVER SIDE switch (FRONT | BACK) flips the book.
+/// The mouse pointer is the paintbrush (its tip shows the chosen color).
 ///
 /// Paint goes into the cover's paint picture (<see cref="CoverPaint"/>): one
-/// transparent RGBA picture per cover. The bucket's "whole cover" mode sets the
-/// cover's base color instead, so it never hides brush strokes.
+/// transparent RGBA picture per cover. The bucket's "whole cover" mode repaints the
+/// cover color itself (and clears the brush paint); the eraser removes brush
+/// paint only, so erasing shows the cover color again.
 /// </summary>
 public partial class PaintMenu : CustomMenu
 {
+    protected override string Number => "3";
+    protected override string Title => "PAINT";
+    protected override int Step => 2;
+    protected override bool HasSideSwitch => true;
+    protected override Vector2 SideSwitchAt => new(0.865f, 0.2f);
+
     private enum PaintTool { Brush, Bucket, Eraser }
 
-    // Palette colors (project palette) and where each blob sits on the palette
-    // (angle around its rim, in degrees).
+    // Palette colors (project palette).
     private static readonly string[] Paints =
         { "3A5849", "A93A38", "CE6B59", "D9A93C", "3C89A4", "9CA372", "D97688", "29282A", "F5EAD4", "2F7690", "897D92" };
     private static readonly float[] BrushCm = { 0.15f, 0.4f, 0.9f };   // brush radius on the cover
@@ -32,6 +38,9 @@ public partial class PaintMenu : CustomMenu
     private PaintTool _tool = PaintTool.Brush;
     private int _brush = 1;
     private bool _bucketWhole;
+    // Paint layer note: painted pixels are fully opaque, erased / unpainted ones are
+    // (0,0,0,0). The cover shader blends them as "premultiplied" colors, so the
+    // soft edge between the two never turns dark (that looked like smudging).
     private Color _color = new("A93A38");
     private Color _custom = new("7C5CC4");
     private int _picked = 1;                 // palette blob index, or -1 = custom color
@@ -40,19 +49,16 @@ public partial class PaintMenu : CustomMenu
     private PopupPanel _pickerPopup;
     private ColorPicker _picker;
 
+    /// <summary>The book sits in the middle of the mat.</summary>
     public override Vector2 BookTopLeft(LogbookLook look)
-        => new(-look.WidthCm / 200f + 0.02f, -look.HeightCm / 200f - 0.02f);
+        => new(-look.WidthCm / 200f - 0.01f, -look.HeightCm / 200f);
 
     public override void _Ready()
     {
         base._Ready();
-        AddChild(CustomizeUi.TitleTape("3", "PAINT"));
-        AddDone("Save & exit");
-        AddFlip();
-
         // Custom color: a color wheel in a small popup.
         _picker = new ColorPicker { PickerShape = ColorPicker.PickerShapeType.HsvWheel, EditAlpha = false, Color = _custom };
-        _picker.ColorChanged += c => { _custom = c; _color = c; _picked = -1; };
+        _picker.ColorChanged += c => { _custom = c; _color = c; _picked = -1; UpdateCursor(); };
         _pickerPopup = new PopupPanel();
         _pickerPopup.AddChild(_picker);
         AddChild(_pickerPopup);
@@ -61,21 +67,30 @@ public partial class PaintMenu : CustomMenu
     public override void Begin()
     {
         base.Begin();
-        Input.MouseMode = Input.MouseModeEnum.Hidden;     // we draw the brush instead
+        UpdateCursor();
     }
 
     public override void End()
     {
-        Input.MouseMode = Input.MouseModeEnum.Visible;
+        base.End();
         _painting = false;
     }
 
+    /// <summary>The pointer: the paintbrush with the chosen color on its tip, or the
+    /// eraser while the eraser is picked (the bucket shows a small bucket next to the brush).</summary>
+    private void UpdateCursor()
+    {
+        if (_tool == PaintTool.Eraser) Cursors.Eraser();     // the eraser replaces the brush
+        else Cursors.Brush(_color);
+    }
+
     // ----------------------------------------------------------- screen layout
-    private Vector2 PaletteCenter => new(220 * S, Size.Y * 0.52f);
-    private const float PaletteTilt = -0.32f;                 // radians: the palette is turned a bit
+    private Vector2 PaletteCenter => M(0.16f, 0.5f);
+    private const float PaletteTilt = -0.2f;                  // radians: the palette is turned a bit
+    private const float PaletteScale = 0.8f;                  // palette drawing scale (fits on the mat)
 
     /// <summary>Screen point of a point given in palette space (untilted, centered).</summary>
-    private Vector2 Pal(Vector2 p) => PaletteCenter + p.Rotated(PaletteTilt) * S;
+    private Vector2 Pal(Vector2 p) => PaletteCenter + p.Rotated(PaletteTilt) * S * PaletteScale;
 
     private Vector2 BlobPos(int i)
     {
@@ -83,11 +98,12 @@ public partial class PaintMenu : CustomMenu
         return Pal(new Vector2(Mathf.Cos(a) * 120, Mathf.Sin(a) * 200));
     }
 
-    private Vector2 WheelPos => Pal(new Vector2(-20, 30));
-    private Rect2 Tray => new(new Vector2(Size.X / 2 - 270 * S, Size.Y - 150 * S), new Vector2(540, 128) * S);
-    private Rect2 TrayCard(int i) => new(Tray.Position + new Vector2(12 + i * 176, 12) * S, new Vector2(164, 104) * S);
-    private Vector2 SizeDot(int i) => TrayCard(0).Position + new Vector2(42 + i * 40, 58) * S;
-    private Rect2 WholeToggle => new(TrayCard(1).Position + new Vector2(8, 74) * S, new Vector2(148, 24) * S);
+    private Vector2 WheelPos => Pal(new Vector2(-10, 40));
+    private static readonly Vector2 ThumbHole = new(-92, -62);   // palette space
+    /// <summary>The 3 tool cards, stacked on the right side of the mat.</summary>
+    private Rect2 TrayCard(int i) => new(M(0.775f, 0.33f) + new Vector2(0, i * 104) * S, new Vector2(220, 94) * S);
+    private Vector2 SizeDot(int i) => TrayCard(0).Position + new Vector2(70 + i * 50, 58) * S;
+    private Rect2 WholeToggle => new(TrayCard(1).Position + new Vector2(82, 44) * S, new Vector2(128, 28) * S);
 
     // ------------------------------------------------------------------ input
     public override void _GuiInput(InputEvent ev)
@@ -95,9 +111,11 @@ public partial class PaintMenu : CustomMenu
         if (ev is InputEventMouseButton mb && mb.ButtonIndex == MouseButton.Left)
         {
             if (!mb.Pressed) { _painting = false; return; }
-            if (ClickUi(mb.Position)) return;
+            if (ClickSideSwitch(mb.Position)) return;
+            if (ClickUi(mb.Position)) { UpdateCursor(); return; }
             Vector2 uv = Hub.ScreenToCover(mb.Position);
             if (!OnCover(uv)) return;
+            Hub.Checkpoint();                           // one undo step per stroke / fill
             if (_tool == PaintTool.Bucket) { Bucket(uv); return; }
             _painting = true;
             _lastPx = ToPx(uv);
@@ -111,12 +129,12 @@ public partial class PaintMenu : CustomMenu
         }
     }
 
-    /// <summary>Palette, tray and toggle clicks. Returns true if one was hit.</summary>
+    /// <summary>Palette and tool clicks. Returns true if one was hit.</summary>
     private bool ClickUi(Vector2 p)
     {
         for (int i = 0; i < Paints.Length; i++)
-            if (p.DistanceTo(BlobPos(i)) < 26 * S) { _picked = i; _color = new Color(Paints[i]); if (_tool == PaintTool.Eraser) _tool = PaintTool.Brush; return true; }
-        if (p.DistanceTo(WheelPos) < 34 * S)
+            if (p.DistanceTo(BlobPos(i)) < 22 * S) { _picked = i; _color = new Color(Paints[i]); if (_tool == PaintTool.Eraser) _tool = PaintTool.Brush; return true; }
+        if (p.DistanceTo(WheelPos) < 28 * S)
         {
             _pickerPopup.Popup(new Rect2I((Vector2I)(WheelPos + new Vector2(60, -150) * S), new Vector2I(300, 420)));
             _picked = -1;
@@ -170,8 +188,15 @@ public partial class PaintMenu : CustomMenu
         int side = Hub.Side;
         if (_bucketWhole)
         {
+            // Whole cover: repaint the whole cover in one color. It becomes the
+            // cover color (the bottom layer) and covers all brush paint, so the
+            // eraser later only removes brush paint and shows this color again;
+            // it can never erase "through" the cover.
             if (side == 0) Look.FrontColor = "#" + _color.ToHtml(false);
             else Look.BackColor = "#" + _color.ToHtml(false);
+            Image all = Paint.Images[side];
+            all.Fill(new Color(0, 0, 0, 0));
+            Paint.Textures[side].Update(all);
             Hub.RefreshBook();
             return;
         }
@@ -212,25 +237,25 @@ public partial class PaintMenu : CustomMenu
         => Mathf.Abs(a.R - b.R) + Mathf.Abs(a.G - b.G) + Mathf.Abs(a.B - b.B) < 0.12f;
 
     // ----------------------------------------------------- demo / test helpers
-    public void DemoPick(int blob) { _picked = blob; _color = new Color(Paints[blob]); _tool = PaintTool.Brush; }
-    public void DemoTool(int tool, int brush = 1, bool whole = false) { _tool = (PaintTool)tool; _brush = brush; _bucketWhole = whole; }
-    public void DemoStroke(Vector2 uvA, Vector2 uvB) => Stamp(ToPx(uvA), ToPx(uvB));
-    public void DemoBucket(Vector2 uv) => Bucket(uv);
+    public void DemoPick(int blob) { _picked = blob; _color = new Color(Paints[blob]); _tool = PaintTool.Brush; UpdateCursor(); }
+    public void DemoTool(int tool, int brush = 1, bool whole = false) { _tool = (PaintTool)tool; _brush = brush; _bucketWhole = whole; UpdateCursor(); }
+    public void DemoStroke(Vector2 uvA, Vector2 uvB) { Hub.Checkpoint(); Stamp(ToPx(uvA), ToPx(uvB)); }
+    public void DemoBucket(Vector2 uv) { Hub.Checkpoint(); Bucket(uv); }
 
     // ------------------------------------------------------------------ drawing
     public override void _Draw()
     {
         if (Size.Y < 10 || Look == null) return;
         float s = S;
-        CustomizeUi.DrawSteps(this, 2, s);
+        DrawCommon(s);
         DrawPalette(s);
         DrawTray(s);
-        DrawSidePills(s);
-        DrawCursor(GetLocalMousePosition(), s);
+        DrawToolHint(GetLocalMousePosition(), s);
     }
 
     private void DrawPalette(float s)
     {
+        float k = s * PaletteScale;
         // Kidney-shaped wooden palette: an ellipse with a dent on the left.
         var pts = new List<Vector2>();
         for (int i = 0; i < 48; i++)
@@ -245,33 +270,35 @@ public partial class PaintMenu : CustomMenu
         DrawColoredPolygon(arr, new Color("D6B395"));
         DrawPolyline(Append(arr), PaperStyle.Ink, 3f * s, true);
         // thumb hole
-        DrawCircle(Pal(new Vector2(-70, -150)), 26 * s, new Color("3A5849"));
-        DrawArc(Pal(new Vector2(-70, -150)), 26 * s, 0, Mathf.Tau, 24, PaperStyle.Ink, 2.5f * s, true);
+        // thumb hole: on the left, clear of the paint blobs
+        DrawCircle(Pal(ThumbHole), 24 * k, new Color("3A5849"));
+        DrawArc(Pal(ThumbHole), 24 * k, 0, Mathf.Tau, 24, PaperStyle.Ink, 2.5f * s, true);
         // wood grain
         DrawPolyline(new[] { Pal(new Vector2(-20, -220)), Pal(new Vector2(10, -60)), Pal(new Vector2(-5, 120)), Pal(new Vector2(15, 230)) }, new Color(0.55f, 0.4f, 0.3f, 0.35f), 2f * s, true);
 
         for (int i = 0; i < Paints.Length; i++)
         {
             Vector2 c = BlobPos(i);
-            var blob = Blob(c, 21 * s, i);
+            var blob = Blob(c, 19 * s, i);
             DrawColoredPolygon(blob, new Color(Paints[i]));
             DrawPolyline(Append(blob), PaperStyle.Ink, 2f * s, true);
-            if (i == _picked) SketchLoop(c, 34 * s, i);
+            if (i == _picked) SketchLoop(c, 29 * s, i);
         }
         // custom color wheel
         Vector2 w = WheelPos;
-        for (int k = 0; k < 36; k++)
+        float wr = 26 * s;
+        for (int q = 0; q < 36; q++)
         {
-            float a0 = Mathf.Tau * k / 36f, a1 = Mathf.Tau * (k + 1) / 36f;
-            DrawColoredPolygon(new[] { w, w + Vector2.FromAngle(a0) * 30 * s, w + Vector2.FromAngle(a1) * 30 * s }, Color.FromHsv(k / 36f, 0.75f, 0.9f));
+            float a0 = Mathf.Tau * q / 36f, a1 = Mathf.Tau * (q + 1) / 36f;
+            DrawColoredPolygon(new[] { w, w + Vector2.FromAngle(a0) * wr, w + Vector2.FromAngle(a1) * wr }, Color.FromHsv(q / 36f, 0.75f, 0.9f));
         }
-        DrawCircle(w, 16 * s, _custom);
-        DrawArc(w, 30 * s, 0, Mathf.Tau, 36, PaperStyle.Ink, 2f * s, true);
-        DrawLine(w + new Vector2(-7, 0) * s, w + new Vector2(7, 0) * s, Colors.White, 3 * s);
-        DrawLine(w + new Vector2(0, -7) * s, w + new Vector2(0, 7) * s, Colors.White, 3 * s);
-        if (_picked == -1) SketchLoop(w, 42 * s, 99);
-        DrawSetTransform(w + new Vector2(10, 60) * s, PaletteTilt + 0.1f, Vector2.One);
-        CustomizeUi.Tag(this, Vector2.Zero, "Custom colour", s * 0.9f);
+        DrawCircle(w, 13 * s, _custom);
+        DrawArc(w, wr, 0, Mathf.Tau, 36, PaperStyle.Ink, 2f * s, true);
+        DrawLine(w + new Vector2(-6, 0) * s, w + new Vector2(6, 0) * s, Colors.White, 3 * s);
+        DrawLine(w + new Vector2(0, -6) * s, w + new Vector2(0, 6) * s, Colors.White, 3 * s);
+        if (_picked == -1) SketchLoop(w, 36 * s, 99);
+        DrawSetTransform(w + new Vector2(6, 50) * s, PaletteTilt + 0.1f, Vector2.One);
+        CustomizeUi.Tag(this, Vector2.Zero, "Custom colour", s * 0.85f);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 
@@ -312,25 +339,21 @@ public partial class PaintMenu : CustomMenu
 
     private void DrawTray(float s)
     {
-        Rect2 t = Tray;
-        var box = PaperStyle.Box(new Color("D6B395"), 3, 5);
-        box.SetCornerRadiusAll((int)(10 * s));
-        DrawStyleBox(box, t);
         string[] names = { "BRUSH SIZE", "PAINT BUCKET", "ERASER" };
         for (int i = 0; i < 3; i++)
         {
             Rect2 c = TrayCard(i);
             bool on = (int)_tool == i;
-            var cb = PaperStyle.Box(on ? PaperStyle.Paper : new Color("C9A98C"), on ? 3 : 2, 0);
+            var cb = PaperStyle.Box(on ? PaperStyle.Paper : new Color("D6B395"), on ? 3 : 2, 4);
             if (on) cb.BorderColor = PaperStyle.Coral;
-            cb.SetCornerRadiusAll((int)(6 * s));
+            cb.SetCornerRadiusAll((int)(8 * s));
             DrawStyleBox(cb, c);
-            // numbered badge
-            Vector2 b = c.Position + new Vector2(16, 16) * s;
+            // numbered badge + name on top of the card
+            Vector2 b = c.Position + new Vector2(18, 18) * s;
             if (on) DrawCircle(b, 10 * s, PaperStyle.Red);
             DrawArc(b, 10 * s, 0, Mathf.Tau, 20, PaperStyle.Ink, 1.5f * s, true);
             DrawString(PaperStyle.Abril, b + new Vector2(-10, 5) * s, (i + 1).ToString(), HorizontalAlignment.Center, 20 * s, (int)(13 * s), on ? CustomizeUi.Chalk : PaperStyle.Ink);
-            DrawString(PaperStyle.Jost, new Vector2(c.Position.X, c.End.Y - 8 * s), names[i], HorizontalAlignment.Center, c.Size.X, (int)(12 * s), PaperStyle.Ink);
+            DrawString(PaperStyle.Jost, c.Position + new Vector2(36, 23) * s, names[i], HorizontalAlignment.Left, -1, (int)(13 * s), PaperStyle.Ink);
         }
         // 1: three brush dots
         for (int i = 0; i < 3; i++)
@@ -339,17 +362,13 @@ public partial class PaintMenu : CustomMenu
             DrawCircle(SizeDot(i), r, i == _brush ? _color : PaperStyle.Ink);
             if (i == _brush && _tool == PaintTool.Brush) DrawArc(SizeDot(i), r + 4 * s, 0, Mathf.Tau, 24, PaperStyle.Coral, 2f * s, true);
         }
-        // 2: bucket icon + Area / Whole cover toggle
-        Vector2 bc = TrayCard(1).Position + new Vector2(82, 44) * s;
-        DrawBucket(bc, 0.9f * s, _color);
-        if (_tool == PaintTool.Bucket)
-        {
-            Rect2 tg = WholeToggle;
-            DrawStyleBox(PaperStyle.Box(PaperStyle.Paper, 1, 0), tg);
-            DrawString(PaperStyle.Jost, tg.Position + new Vector2(0, 17 * s), _bucketWhole ? "Whole cover  ⇄" : "One area  ⇄", HorizontalAlignment.Center, tg.Size.X, (int)(13 * s), PaperStyle.Ink);
-        }
+        // 2: bucket icon + One area / Whole cover toggle
+        DrawBucket(TrayCard(1).Position + new Vector2(40, 60) * s, 0.75f * s, _color);
+        Rect2 tg = WholeToggle;
+        DrawStyleBox(PaperStyle.Box(_tool == PaintTool.Bucket ? PaperStyle.Paper : new Color("E5CDB4"), 1, 0), tg);
+        DrawString(PaperStyle.Jost, tg.Position + new Vector2(0, 19 * s), _bucketWhole ? "Whole cover  ⇄" : "One area  ⇄", HorizontalAlignment.Center, tg.Size.X, (int)(13 * s), PaperStyle.Ink);
         // 3: eraser icon
-        DrawEraser(TrayCard(2).Position + new Vector2(82, 48) * s, s);
+        DrawEraser(TrayCard(2).Position + new Vector2(110, 60) * s, s * 0.8f);
     }
 
     private void DrawBucket(Vector2 c, float s, Color paint)
@@ -371,33 +390,11 @@ public partial class PaintMenu : CustomMenu
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 
-    /// <summary>The mouse pointer: a brush with a colored tip, the bucket, or the eraser.</summary>
-    private void DrawCursor(Vector2 m, float s)
+    /// <summary>The bucket and eraser show a small icon next to the brush pointer.</summary>
+    private void DrawToolHint(Vector2 m, float s)
     {
-        if (!GetRect().HasPoint(m)) return;
-        if (_pickerPopup.Visible) return;
-        switch (_tool)
-        {
-            case PaintTool.Brush:
-            {
-                // brush lies diagonally, tip exactly at the mouse
-                Vector2 dir = new Vector2(1, -1).Normalized();
-                float tipR = Mathf.Max(3f, BrushCm[_brush] * 9f) * s;
-                DrawLine(m + dir * 30 * s, m + dir * 120 * s, new Color("D6B395"), 9 * s, true);
-                DrawLine(m + dir * 30 * s, m + dir * 120 * s, PaperStyle.Ink, 1.5f * s, true);
-                DrawLine(m + dir * 14 * s, m + dir * 32 * s, new Color("897D92"), 10 * s, true);
-                DrawColoredPolygon(new[] { m, m + dir * 16 * s + dir.Orthogonal() * (tipR + 2 * s), m + dir * 16 * s - dir.Orthogonal() * (tipR + 2 * s) }, _color);
-                DrawPolyline(new[] { m + dir * 16 * s + dir.Orthogonal() * (tipR + 2 * s), m, m + dir * 16 * s - dir.Orthogonal() * (tipR + 2 * s) }, PaperStyle.Ink, 1.5f * s, true);
-                break;
-            }
-            case PaintTool.Bucket:
-                DrawBucket(m + new Vector2(-20, -22) * s, 0.8f * s, _color);
-                DrawCircle(m, 2.5f * s, PaperStyle.Ink);
-                break;
-            default:
-                DrawEraser(m + new Vector2(18, -10) * s, s * 0.8f);
-                DrawArc(m, 0.6f * 9f * s, 0, Mathf.Tau, 16, PaperStyle.Ink, 1.2f * s, true);
-                break;
-        }
+        if (_pickerPopup.Visible || _tool != PaintTool.Bucket) return;
+        if (!OnCover(Hub.ScreenToCover(m))) return;
+        DrawBucket(m + new Vector2(30, 26) * s, 0.55f * s, _color);
     }
 }

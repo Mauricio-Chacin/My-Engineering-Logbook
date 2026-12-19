@@ -52,8 +52,12 @@ public class BookShape
                 for (int i = 0; i < verts.Length; i++)
                 {
                     Vector3 v = verts[i];
-                    float x = Map(v.X - p.Side * W0 / 2, W0 / 2, w / 2, r) + p.Side * w / 2;
-                    float z = Map(v.Z, D0 / 2, d / 2, r);
+                    float cx = v.X - p.Side * W0 / 2;             // x from the cover's center
+                    // Only the FRONT corners (the open edge) get rounded; the two
+                    // corners on the spine stay square, so the book never looks bent.
+                    float rr = Mathf.Sign(cx) == -p.Side ? 0f : r;
+                    float x = Map(cx, W0 / 2, w / 2, rr) + p.Side * w / 2;
+                    float z = Map(v.Z, D0 / 2, d / 2, rr);
                     moved[i] = new Vector3(x, v.Y, z);
                 }
                 arrays[(int)Mesh.ArrayType.Vertex] = moved;

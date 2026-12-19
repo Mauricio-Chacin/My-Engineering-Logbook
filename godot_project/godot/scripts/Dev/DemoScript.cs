@@ -147,6 +147,7 @@ public partial class DemoScript : Node
         menu.StartDrag("h");
         menu.DragTo(hub.MatToScreen(new Vector2(tl.X - 0.02f, tl.Y + 0.25f), hub.BookTop)); menu.EndDrag();
         await Wait(1.5);
+        Shot("measure");
         hub.CloseMenu();                                    // DONE
         await Wait(1.5);
         var saved = Customize.LogbookLook.Load();
@@ -166,9 +167,24 @@ public partial class DemoScript : Node
         paint.DemoStroke(new Vector2(0.75f, 0.3f), new Vector2(0.75f, 0.3f));
         paint.DemoPick(3);
         for (int i = 0; i < 20; i++) { paint.DemoStroke(new Vector2(i / 20f, 0.72f - 0.1f * i / 20f), new Vector2((i + 1) / 20f, 0.72f - 0.1f * (i + 1) / 20f)); await Wait(0.02); }
-        paint.DemoPick(0); paint.DemoTool(1); paint.DemoBucket(new Vector2(0.5f, 0.27f));   // fill inside? (area mode demo)
+        paint.DemoPick(0); paint.DemoTool(1); paint.DemoBucket(new Vector2(0.5f, 0.67f));   // area fill: the yellow stripe turns green
         await Wait(1.0);
         Shot("paint front");
+        // Ctrl+Z / Ctrl+Y: undo the last fill, then redo it.
+        Color Px() => hub.EditingPaint.Images[0].GetPixel((int)(0.5f * Customize.CoverPaint.W), (int)(0.67f * Customize.CoverPaint.H));
+        Color filled = Px();
+        hub.Undo();
+        bool undone = Px() != filled;
+        hub.Redo();
+        GD.Print($"[Demo] paint undo: {(undone ? "PASS" : "FAIL")}, redo: {(Px() == filled ? "PASS" : "FAIL")}");
+        // Eraser: rub out part of the green stripe -> that brush paint is gone and the
+        // red cover color shows again (the cover itself never disappears).
+        paint.DemoTool(2);
+        paint.DemoStroke(new Vector2(0.05f, 0.7f), new Vector2(0.3f, 0.66f));
+        Color er = hub.EditingPaint.Images[0].GetPixel((int)(0.15f * Customize.CoverPaint.W), (int)(0.685f * Customize.CoverPaint.H));
+        GD.Print($"[Demo] eraser erases: {(er.A < 0.01f ? "PASS" : "FAIL " + er)}, cover color stays: {(hub.Editing.FrontColor.ToUpper() == "#A93A38" ? "PASS" : "FAIL " + hub.Editing.FrontColor)}");
+        await Wait(0.6);
+        Shot("paint eraser");
         hub.SetFlipped(true);
         await Wait(0.8);
         paint.DemoPick(9); paint.DemoTool(1, whole: true); paint.DemoBucket(new Vector2(0.5f, 0.5f));
@@ -193,24 +209,44 @@ public partial class DemoScript : Node
         Shot("tag typing");
         await Wait(0.8);
         st.FinishTag();
+        st.Drop("smiley", new Vector2(0.75f, 0.12f));
+        st.Resize(+1.5f);                                   // bigger smiley (3.5 -> 5 cm)
+        GD.Print($"[Demo] sticker resize: {(Mathf.IsEqualApprox(hub.Editing.Stickers[^1].SizeCm, 5f) ? "PASS" : "FAIL")}");
         st.DemoTab(3);
         await Wait(1.0);
         Shot("stickers front");
         hub.SetFlipped(true);
         await Wait(0.8);
         st.Drop("resistor", new Vector2(0.5f, 0.3f));
+        st.Drop(Customize.Stickers.TagId, new Vector2(0.5f, 0.7f));      // a long text must shrink to fit
+        st.DemoType("Senior design capstone logbook 2027");
+        st.FinishTag();
         await Wait(0.8);
+        Shot("stickers back");
         hub.SetFlipped(false);
         await Wait(0.6);
         st.FireDone();
         await Wait(1.5);
-        GD.Print($"[Demo] stickers saved: {(hub.Look.Stickers.Count == 5 && hub.Look.Stickers.Exists(x => x.Text == "Capstone '27") ? "PASS" : "FAIL " + hub.Look.Stickers.Count)}");
+        GD.Print($"[Demo] stickers saved: {(hub.Look.Stickers.Count == 7 && hub.Look.Stickers.Exists(x => x.Text == "Capstone '27") ? "PASS" : "FAIL " + hub.Look.Stickers.Count)}");
 
         // ---- Materials: graph paper, leather cover.
         hub.OpenMenu(3);
         await Wait(1.2);
         var mat = hub.MaterialsMenu;
+        // Discard changes: try vinyl, then discard -> back to the saved cover.
+        mat.SetMode(true);
+        mat.Choose(2);                                      // Vinyl (glossy)
+        await Wait(1.0);
+        Shot("materials vinyl");
+        hub.Discard();
+        GD.Print($"[Demo] discard changes: {(hub.Editing.Cover == hub.Look.Cover ? "PASS" : "FAIL")}");
+        mat.SetMode(false);
+        mat.Choose(1);                                      // Lined
         mat.Choose(0);                                      // Graph
+        hub.Undo();
+        bool undoPaper = hub.Editing.Paper == "lined";
+        hub.Redo();
+        GD.Print($"[Demo] materials undo: {(undoPaper ? "PASS" : "FAIL")}, redo: {(hub.Editing.Paper == "graph" ? "PASS" : "FAIL")}");
         await Wait(1.0);
         Shot("materials paper");
         mat.SetMode(true);

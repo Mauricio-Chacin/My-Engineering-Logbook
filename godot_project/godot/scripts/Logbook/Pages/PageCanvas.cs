@@ -24,6 +24,8 @@ public partial class PageCanvas : Control
     public bool ShowCaret;
     /// <summary>Folded corners: back = bottom-left, forward = bottom-right.</summary>
     public bool ShowBack, ShowForward;
+    /// <summary>True while the Log shows one page at a time: corner arrows are drawn horizontal.</summary>
+    public static bool FlatArrows;
 
     private static readonly Color Paper = new("FFFDF8");
     private static readonly Color RuleColor = new(0.50f, 0.69f, 0.74f, 0.45f);
@@ -118,7 +120,10 @@ public partial class PageCanvas : Control
         DrawPolyline(new[] { flap[0], flap[1], flap[2], flap[0] }, new Color(0.35f, 0.3f, 0.27f, 0.6f), 1.5f, true);
 
         // Arrow pointing out of the page (back on the left, forward on the right).
+        // One page at a time (split screen): a flat, horizontal arrow, so it
+        // clearly says "next / previous page" (sideways), not "turn the corner".
         Vector2 a = Corner(c * 0.62f, c * 0.62f), b = Corner(c * 0.22f, c * 0.22f);
+        if (FlatArrows) { a = Corner(c * 0.64f, c * 0.24f); b = Corner(c * 0.1f, c * 0.24f); }
         DrawLine(a, b, Red, 3f, true);
         Vector2 dir = (b - a).Normalized(), side = new(-dir.Y, dir.X);
         DrawLine(b, b - dir * 12 + side * 8, Red, 3f, true);

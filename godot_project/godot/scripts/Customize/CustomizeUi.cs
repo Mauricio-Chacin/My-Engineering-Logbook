@@ -55,10 +55,43 @@ public static class CustomizeUi
         c.DrawString(PaperStyle.Jost, r.Position + new Vector2(12 * s, size.Y / 2 + fs * 0.35f), text, HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
     }
 
-    /// <summary>Step indicator 1 -> 2 -> 3 -> 4, top-right; the current step is red.</summary>
-    public static void DrawSteps(Control c, int current, float s)
+    /// <summary>A chip that shows a keyboard key and what it does, e.g. [Esc] back to hub.
+    /// It is also clickable.</summary>
+    public static Button KeyChip(string key, string text, Action pressed)
     {
-        Vector2 start = new(c.Size.X - 400 * s, 38 * s);
+        // The button text leaves room on its left for the key cap.
+        var b = new Button { Text = new string(' ', key.Length * 2 + 3) + text };
+        var box = PaperStyle.Box(new Color(0, 0, 0, 0), 0, 0);
+        b.AddThemeStyleboxOverride("normal", box);
+        b.AddThemeStyleboxOverride("hover", PaperStyle.Box(new Color(1, 1, 1, 0.08f), 0, 0));
+        b.AddThemeStyleboxOverride("pressed", box);
+        b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
+        b.AddThemeFontOverride("font", PaperStyle.Jost);
+        b.AddThemeFontSizeOverride("font_size", 15);
+        foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color" })
+            b.AddThemeColorOverride(c, Chalk);
+        b.FocusMode = Control.FocusModeEnum.None;
+        b.Pressed += pressed;
+        // the key cap: a small paper key with the key name in dark ink
+        var cap = new Label
+        {
+            Text = key, MouseFilter = Control.MouseFilterEnum.Ignore,
+            Position = new Vector2(4, 5), Size = new Vector2(key.Length * 9 + 16, 24),
+            HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+        };
+        cap.AddThemeStyleboxOverride("normal", PaperStyle.Box(PaperStyle.Paper, 2, 2));
+        cap.AddThemeFontOverride("font", PaperStyle.Jost);
+        cap.AddThemeFontSizeOverride("font_size", 12);
+        cap.AddThemeColorOverride("font_color", PaperStyle.Ink);
+        b.AddChild(cap);
+        return b;
+    }
+
+    /// <summary>Step indicator 1 -> 2 -> 3 -> 4; the current step is red.
+    /// topRight = the top-right corner where it ends.</summary>
+    public static void DrawSteps(Control c, int current, float s, Vector2 topRight)
+    {
+        Vector2 start = topRight + new Vector2(-300 * s, 4 * s);
         float gap = 90 * s, rad = 14 * s;
         Font f = PaperStyle.Jost;
         for (int i = 0; i < 4; i++)

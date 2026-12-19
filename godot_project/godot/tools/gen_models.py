@@ -304,20 +304,28 @@ def make_laptop():
 
 
 def make_cutting_board():
-    """Green self-healing cutting mat (56 x 36 cm). The customize tools sit on
-    its corners and the logbook goes in the middle (Customize screen)."""
+    """Green self-healing cutting mat (72 x 42 cm). The customize tools sit on
+    its corners and the logbook goes in the middle (Customize screen); it is
+    big enough for the largest logbook (21 x 29.7 cm) plus the 4 tools."""
     m = Model(outline=0.002)
     W, D = MAT_W, MAT_D
-    m.add("fern", prism(rounded_rect(W, D, 0.01, 2), 0, 0.004), outline=True)
-    for i in range(1, 11):                        # grid lines every 5 cm
-        m.add("moss", box((0.0015, 0.001, D - 0.02), (-W / 2 + i * 0.05 + 0.005, 0.0045, 0)))
-    for i in range(1, 7):
-        m.add("moss", box((W - 0.02, 0.001, 0.0015), (0, 0.0045, -D / 2 + i * 0.05 + 0.005)))
+    m.add("fern", prism(rounded_rect(W, D, 0.012, 2), 0, 0.004), outline=True)
+    for i in range(1, int(W * 100)):              # faint 1 cm grid, brighter every 5 cm
+        if i % 5:
+            m.add("mat_fine", box((0.0008, 0.0006, D - 0.02), (-W / 2 + i * 0.01, 0.0043, 0)))
+    for i in range(1, int(D * 100)):
+        if i % 5:
+            m.add("mat_fine", box((W - 0.02, 0.0006, 0.0008), (0, 0.0043, -D / 2 + i * 0.01)))
+    for i in range(1, int(W * 20)):
+        m.add("moss", box((0.0015, 0.001, D - 0.02), (-W / 2 + i * 0.05, 0.0045, 0)))
+    for i in range(1, int(D * 20) + 1):
+        if -D / 2 + i * 0.05 < D / 2 - 0.01:
+            m.add("moss", box((W - 0.02, 0.001, 0.0015), (0, 0.0045, -D / 2 + i * 0.05)))
     return m
 
 
 # --- Customize tools (they lie on the cutting mat) -------------------------
-MAT_W, MAT_D = 0.56, 0.36
+MAT_W, MAT_D = 0.72, 0.42
 
 
 def ellipse(rx, rz, n=14, cx=0.0, cz=0.0):
@@ -370,7 +378,7 @@ def make_palette():
     for c, x, z in blobs:
         m.add(c, prism(ellipse(0.0085, 0.0075, 9, x, z), T, T + 0.002), outline=True)
     for (c, p0, p1) in [("red", (-0.050, 0.045), (0.030, -0.040)), ("sky", (-0.030, 0.055), (0.060, 0.010))]:
-        y = T + 0.004
+        y = T + 0.0055                  # above the paint blobs (no clipping)
         a, b = np.array(p0), np.array(p1)
         tip = a + (b - a) * 0.18        # bristles: first 8 %, metal ferrule: 8..18 %
         fer = a + (b - a) * 0.08
@@ -547,7 +555,8 @@ if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     PAL["brick_band"] = "#47454A"
     PAL["mustard"] = "#D9A93C"        # yellow paint / smiley sticker
-    PAL["snow_dim"] = "#F0C9B8"       # light text on the red sticker header     # elastic band: a touch lighter than the cover so it reads
+    PAL["snow_dim"] = "#F0C9B8"       # light text on the red sticker header
+    PAL["mat_fine"] = "#4A6A58"       # faint 1 cm lines on the cutting mat     # elastic band: a touch lighter than the cover so it reads
     for name, fn in [("desk", make_desk), ("logbook", make_logbook),
                      ("logbook_open", make_logbook_open), ("plant", make_plant),
                      ("logbook_back", make_logbook_back), ("logbook_front", make_logbook_front),

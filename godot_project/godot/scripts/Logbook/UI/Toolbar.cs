@@ -235,10 +235,13 @@ public partial class Toolbar : Control
     /// Compact = one page wide (split screen): the chips wrap onto more rows of
     /// tape and the DONE seal sits at the end of the tape.
     /// </summary>
-    public void SetCompact(bool compact)
+    /// <summary>compact = one page (chips wrap). widthUnits = toolbar width in page
+    /// units: the page (or spread) width, which follows the logbook size.</summary>
+    public void SetCompact(bool compact, float widthUnits)
     {
+        if (_compact == compact && Mathf.IsEqualApprox(_width, widthUnits)) return;
         _compact = compact;
-        _width = compact ? 700 : 1400;
+        _width = widthUnits;
         // Two pages: one row that never wraps (it is shrunk to fit instead, see FitTape).
         // One page: the chips wrap onto more rows, and the toolbar sits above the page.
         _row.Size = new Vector2(compact ? _width - 40 : 4000, 0);
@@ -246,7 +249,7 @@ public partial class Toolbar : Control
     }
 
     private bool _compact;
-    private const float RowRoom = 1330;     // space for the chips on the tape (two pages)
+    private float RowRoom => _width - 70;   // space for the chips on the tape (two pages)
 
     public void SetZoomed(bool zoomed) => _zoom.SetPressedNoSignal(zoomed);
 

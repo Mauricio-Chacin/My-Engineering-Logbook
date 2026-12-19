@@ -19,8 +19,12 @@ public partial class BookRig : Node3D
 {
     // Must match tools/gen_models.py (BOOK_W, BOOK_D, COVER_T, BLOCK_T).
     private const float CoverT = 0.003f, BlockT = 0.008f;
-    private const float PageW = 0.144f, PageD = 0.202f, Gutter = 0.002f;
-    public const float PageWidth = PageW, PageDepth = PageD, SpreadWidth = 2 * (PageW + Gutter);   // meters
+    private const float Gutter = 0.002f;
+    // Page size in meters: follows the logbook size (see SetPageSize).
+    private static float PageW = 0.144f, PageD = 0.202f;
+    public static float PageWidth => PageW;
+    public static float PageDepth => PageD;
+    public static float SpreadWidth => 2 * (PageW + Gutter);   // meters
     private const float Top = CoverT + BlockT;               // page surface height
     private const float ClosedAngle = -Mathf.Pi;
 
@@ -29,7 +33,7 @@ public partial class BookRig : Node3D
 
     private Node3D _back, _hinge, _front, _band, _sheet;
     private SubViewport _leftVp, _rightVp;
-    private MeshInstance3D _leftCard, _rightCard, _sheetFront, _sheetBack;
+    private MeshInstance3D _leftCard, _rightCard, _sheetFront, _sheetBack, _leftPage, _rightPage;
     private StandardMaterial3D _leftMat, _rightMat;
     private float _open;     // 0 = closed, 1 = open
 
@@ -58,8 +62,8 @@ public partial class BookRig : Node3D
         float leftX0 = -Gutter - PageW, rightX0 = Gutter;
         _leftMat = Unshaded(_leftVp.GetTexture());
         _rightMat = Unshaded(_rightVp.GetTexture());
-        Quad(_front, leftX0, Top + 0.0004f, _leftMat, up: true);
-        Quad(_back, rightX0, Top + 0.0004f, _rightMat, up: true);
+        _leftPage = Quad(_front, leftX0, Top + 0.0004f, _leftMat, up: true);
+        _rightPage = Quad(_back, rightX0, Top + 0.0004f, _rightMat, up: true);
         _leftCard = Quad(_front, leftX0, Top + 0.0007f, Unshaded(null), up: true);
         _rightCard = Quad(_back, rightX0, Top + 0.0007f, Unshaded(null), up: true);
         _leftCard.Visible = _rightCard.Visible = false;
@@ -110,6 +114,27 @@ public partial class BookRig : Node3D
         }), 0f, 1f, seconds).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
     }
 
+    /// <summary>
+    /// New page size (meters). Rebuilds the 6 page quads and the page textures'
+    /// drawing area (page units come from PageGeometry, set by the caller).
+    /// </summary>
+    public void SetPageSize(float width, float depth)
+    {
+        PageW = width;
+        PageD = depth;
+        float leftX0 = -Gutter - PageW, rightX0 = Gutter;
+        _leftPage.Mesh = QuadMesh(leftX0, Top + 0.0004f, true);
+        _rightPage.Mesh = QuadMesh(rightX0, Top + 0.0004f, true);
+        _leftCard.Mesh = QuadMesh(leftX0, Top + 0.0007f, true);
+        _rightCard.Mesh = QuadMesh(rightX0, Top + 0.0007f, true);
+        _sheetFront.Mesh = QuadMesh(rightX0, 0, true);
+        _sheetBack.Mesh = QuadMesh(rightX0, 0, false);
+        var units = (Vector2I)PageGeometry.Size;
+        _leftVp.Size2DOverride = _rightVp.Size2DOverride = units;
+        LeftCanvas.Size = RightCanvas.Size = PageGeometry.Size;
+        InvalidatePages();
+    }
+
     // ---- Opening -----------------------------------------------------------
 
     /// <summary>0 = closed, 1 = lying fully open.</summary>
@@ -147,7 +172,7 @@ public partial class BookRig : Node3D
     public void SetPagePixelSize(Vector2 pixels)
     {
         var size = new Vector2I(Mathf.RoundToInt(pixels.X), Mathf.RoundToInt(pixels.Y));
-        size = size.Clamp(new Vector2I(200, 280), new Vector2I(2400, 3360));
+        size = size.Clamp(new Vector2I(120, 120), new Vector2I(3200, 3360));
         _leftVp.Size = _rightVp.Size = size;
         InvalidatePages();
     }
@@ -293,6 +318,13 @@ public partial class BookRig : Node3D
     /// </summary>
     private static MeshInstance3D Quad(Node3D parent, float x0, float y, Material mat, bool up)
     {
+        var mi = new MeshInstance3D { Mesh = QuadMesh(x0, y, up), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        parent.AddChild(mi);
+        return mi;
+    }
+
+    private static Mesh QuadMesh(float x0, float y, bool up)
+    {
         float x1 = x0 + PageW, z0 = -PageD / 2, z1 = PageD / 2;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
@@ -307,8 +339,6 @@ public partial class BookRig : Node3D
             st.SetUV(uv[i]);
             st.AddVertex(p[i]);
         }
-        var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        parent.AddChild(mi);
-        return mi;
+        return st.Commit();
     }
 }

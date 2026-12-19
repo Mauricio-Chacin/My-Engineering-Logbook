@@ -23,6 +23,9 @@ public partial class CustomizeHub : Node
 
     public const float MoveSeconds = 1.1f;
 
+    /// <summary>A menu's changes were saved (Main then resizes the log pages).</summary>
+    public event Action Saved;
+
     /// <summary>One clickable tool on the mat.</summary>
     public class Tool
     {
@@ -49,6 +52,8 @@ public partial class CustomizeHub : Node
     /// <summary>Height of the closed book's top cover above the mat surface.</summary>
     public float BookTop => MatTop + BookRig.ClosedHeight;
     private const float MatTop = 0.0045f;
+    /// <summary>Cutting mat size in meters (tools/gen_models.py MAT_W, MAT_D).</summary>
+    public const float MatW = 0.72f, MatD = 0.42f;
 
     private Camera3D _camera;
     private Node3D _mat;
@@ -75,10 +80,10 @@ public partial class CustomizeHub : Node
         Paint = paint;
         Tools = new[]
         {
-            new Tool { Node = mat.GetNode<Node3D>("Ruler"), Label = "Customize measurements", Half = new Vector2(0.10f, 0.065f) },
-            new Tool { Node = mat.GetNode<Node3D>("StickerPack"), Label = "Add stickers", Half = new Vector2(0.07f, 0.085f) },
-            new Tool { Node = mat.GetNode<Node3D>("Palette"), Label = "Customize logbook colors", Half = new Vector2(0.09f, 0.07f) },
-            new Tool { Node = mat.GetNode<Node3D>("PaperOrganizer"), Label = "Customize logbook materials", Half = new Vector2(0.095f, 0.075f) },
+            new Tool { Node = mat.GetNode<Node3D>("Ruler"), Label = "Customize measurements", Half = new Vector2(0.09f, 0.06f) },
+            new Tool { Node = mat.GetNode<Node3D>("StickerPack"), Label = "Add stickers", Half = new Vector2(0.062f, 0.075f) },
+            new Tool { Node = mat.GetNode<Node3D>("Palette"), Label = "Customize logbook colors", Half = new Vector2(0.082f, 0.062f) },
+            new Tool { Node = mat.GetNode<Node3D>("PaperOrganizer"), Label = "Customize logbook materials", Half = new Vector2(0.082f, 0.07f) },
         };
 
         // The overlay lives on its own CanvasLayer so it draws above the 3D view.
@@ -154,11 +159,12 @@ public partial class CustomizeHub : Node
         foreach (Tool t in Tools) t.Node.Visible = false;      // a clean mat for the menu
         Editing = Look.Copy();
         EditingPaint = Paint.Clone();
+        _undo.Clear();
+        _redo.Clear();
         Flipped = false;
         _menu = _menus[i];
         RefreshBook();
         MoveBook(MenuBookPose(), 0.6f);
-        MoveCamera(TopDownPose(out _, 1.3f), 0.6f);            // step back a little: room for the menu
         _menuLayer.Visible = true;
         _menu.Visible = true;
         _menu.Begin();
@@ -172,6 +178,7 @@ public partial class CustomizeHub : Node
         Paint.CopyFrom(EditingPaint);
         Look.Save();
         Paint.Save();
+        Saved?.Invoke();
         _menu.End();
         _menu.Visible = false;
         _menu = null;
@@ -181,8 +188,94 @@ public partial class CustomizeHub : Node
         RefreshBook();
         foreach (Tool t in Tools) t.Node.Visible = true;
         MoveBook(BookOnMat(), 0.6f);
-        MoveCamera(TopDownPose(out _), 0.6f);
         GetTree().CreateTimer(0.6).Timeout += () => _overlay.Show(_layer);
+    }
+
+    // ------------------------------------------------- undo / redo / discard
+    // Each entry is a full copy of the look and of both paint pictures, taken
+    // just BEFORE a change. Undo puts the newest one back (and keeps the
+    // current state for Redo).
+    private record Snapshot(LogbookLook Look, Image Front, Image Back);
+    private readonly System.Collections.Generic.List<Snapshot> _undo = new(), _redo = new();
+    private const int MaxUndo = 20;
+
+    private Snapshot Take() => new(Editing.Copy(), (Image)EditingPaint.Images[0].Duplicate(), (Image)EditingPaint.Images[1].Duplicate());
+
+    private void Put(Snapshot s)
+    {
+        Editing.CopyFrom(s.Look);
+        for (int i = 0; i < 2; i++)
+        {
+            EditingPaint.Images[i].CopyFrom(i == 0 ? s.Front : s.Back);
+            EditingPaint.Textures[i].Update(EditingPaint.Images[i]);
+        }
+        RefreshBook();
+        _menu?.Restored();
+    }
+
+    /// <summary>Menus call this right before they change something.</summary>
+    public void Checkpoint()
+    {
+        if (_menu == null) return;
+        _undo.Add(Take());
+        if (_undo.Count > MaxUndo) _undo.RemoveAt(0);
+        _redo.Clear();
+    }
+
+    public bool CanUndo => _undo.Count > 0;
+    public bool CanRedo => _redo.Count > 0;
+
+    public void Undo()
+    {
+        if (_menu == null || _undo.Count == 0) return;
+        _redo.Add(Take());
+        Put(_undo[^1]);
+        _undo.RemoveAt(_undo.Count - 1);
+    }
+
+    public void Redo()
+    {
+        if (_menu == null || _redo.Count == 0) return;
+        _undo.Add(Take());
+        Put(_redo[^1]);
+        _redo.RemoveAt(_redo.Count - 1);
+    }
+
+    /// <summary>Discard changes: back to how the logbook was when the menu opened
+    /// (this can itself be undone).</summary>
+    public void Discard()
+    {
+        if (_menu == null) return;
+        Checkpoint();
+        var saved = new Snapshot(Look, Paint.Images[0], Paint.Images[1]);
+        Put(saved);
+    }
+
+    // ---------------------------------------------------------- keyboard
+    public override void _UnhandledKeyInput(InputEvent ev)
+    {
+        if (ev is not InputEventKey { Pressed: true } k || !IsOpen) return;
+        if (_menu != null)
+        {
+            if (k.Keycode == Key.Escape) CloseMenu();                       // Esc keeps the changes, like DONE
+            else if (k.CtrlPressed && k.Keycode == Key.Z && !k.ShiftPressed) Undo();
+            else if (k.CtrlPressed && (k.Keycode == Key.Y || (k.Keycode == Key.Z && k.ShiftPressed))) Redo();
+            else return;
+            GetViewport().SetInputAsHandled();
+        }
+        else if (k.Keycode == Key.Escape && _layer.Visible)
+        {
+            Close();                                                        // hub: back to the desk
+            GetViewport().SetInputAsHandled();
+        }
+    }
+
+    /// <summary>Screen rectangle of the cutting mat (menus place everything inside it).</summary>
+    public Rect2 MatScreenRect()
+    {
+        Vector2 a = MatToScreen(new Vector2(-MatW / 2, -MatD / 2), MatTop);
+        Vector2 b = MatToScreen(new Vector2(MatW / 2, MatD / 2), MatTop);
+        return new Rect2(a, b - a).Abs();
     }
 
     /// <summary>Puts the look being edited (or the saved one on the hub) onto the 3D book.</summary>
@@ -199,6 +292,9 @@ public partial class CustomizeHub : Node
     public void ApplyShape(LogbookLook look)
     {
         _book.SetShape(look.WidthCm / 100f, look.HeightCm / 100f, look.CornerMm / 1000f);
+        // the pages inside follow the cover live (else the old, bigger pages poke out)
+        Logbook.Pages.PageGeometry.SetFromCover(look.WidthCm, look.HeightCm);
+        _book.SetPageSize(Logbook.Pages.PageGeometry.WidthCm / 100f, Logbook.Pages.PageGeometry.HeightCm / 100f);
         if (_menu != null && (_bookMove == null || !_bookMove.IsRunning()))
             _book.GlobalTransform = MenuBookPose();
     }
@@ -212,7 +308,7 @@ public partial class CustomizeHub : Node
     }
 
     /// <summary>Top-left corner of the book on the mat in the open menu.</summary>
-    public Vector2 MenuBookTopLeft => _menu?.BookTopLeft(Editing) ?? new Vector2(-0.11f, -0.125f);
+    public Vector2 MenuBookTopLeft => _menu?.BookTopLeft(Editing) ?? new Vector2(-0.2f, -0.135f);
 
     private Transform3D MenuBookPose()
     {
@@ -259,14 +355,14 @@ public partial class CustomizeHub : Node
 
     /// <summary>Camera straight above the mat, mat "north" (-Z) at the top of
     /// the screen, high enough that the whole mat fits the window.</summary>
-    public Transform3D TopDownPose(out float fov, float margin = 1.06f)
+    public Transform3D TopDownPose(out float fov, float margin = 1.03f)
     {
         fov = 40f;
         Vector2 view = _camera.GetViewport().GetVisibleRect().Size;
         float aspect = view.X / Mathf.Max(1f, view.Y);
         float spanPerHeight = 2f * Mathf.Tan(Mathf.DegToRad(fov / 2f));   // visible height per meter of height
-        const float matW = 0.56f, matD = 0.36f;
-        float h = Mathf.Max(matD * margin / spanPerHeight, matW * margin / (spanPerHeight * aspect));
+        
+        float h = Mathf.Max(MatD * margin / spanPerHeight, MatW * margin / (spanPerHeight * aspect));
 
         Vector3 center = _mat.GlobalTransform.Origin;
         Vector3 north = -_mat.GlobalTransform.Basis.Z.Normalized();

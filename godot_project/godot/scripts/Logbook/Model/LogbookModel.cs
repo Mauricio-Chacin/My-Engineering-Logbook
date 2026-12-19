@@ -81,6 +81,25 @@ public abstract class Item
     public abstract Rect2 Bounds();
     /// <summary>Move by an offset (select tool drag).</summary>
     public abstract void Offset(Vector2 d);
+    /// <summary>Shrink (k &lt; 1) or grow around a point.</summary>
+    public abstract void Scale(Vector2 origin, float k);
+
+    /// <summary>Keeps the item on a page of this size (after the logbook size changed):
+    /// an item that already fits is left alone; one that is too big is shrunk,
+    /// then it is shifted back inside the page.</summary>
+    public void FitInto(Vector2 page, float margin = 12f)
+    {
+        Rect2 b = Bounds();
+        Vector2 room = page - new Vector2(2 * margin, 2 * margin);
+        float k = Mathf.Min(1f, Mathf.Min(room.X / Mathf.Max(1f, b.Size.X), room.Y / Mathf.Max(1f, b.Size.Y)));
+        if (k < 1f) { Scale(b.Position, k); b = Bounds(); }
+        Vector2 d = Vector2.Zero;
+        if (b.End.X > page.X - margin) d.X = page.X - margin - b.End.X;
+        if (b.Position.X + d.X < margin) d.X = margin - b.Position.X;
+        if (b.End.Y > page.Y - margin) d.Y = page.Y - margin - b.End.Y;
+        if (b.Position.Y + d.Y < margin) d.Y = margin - b.Position.Y;
+        if (d != Vector2.Zero) Offset(d);
+    }
 }
 
 /// <summary>Hand drawing: a polyline. Points are stored as flat x,y pairs.</summary>
@@ -105,6 +124,10 @@ public class StrokeItem : Item
     {
         for (int i = 0; i + 1 < Xy.Count; i += 2) { Xy[i] += d.X; Xy[i + 1] += d.Y; }
     }
+    public override void Scale(Vector2 o, float k)
+    {
+        for (int i = 0; i + 1 < Xy.Count; i += 2) { Xy[i] = o.X + (Xy[i] - o.X) * k; Xy[i + 1] = o.Y + (Xy[i + 1] - o.Y) * k; }
+    }
 }
 
 public class LineItem : Item
@@ -120,6 +143,7 @@ public class LineItem : Item
 
     public override Rect2 Bounds() => new Rect2(A, Vector2.Zero).Expand(B).Grow(Width + 6);
     public override void Offset(Vector2 d) { A += d; B += d; }
+    public override void Scale(Vector2 o, float k) { A = o + (A - o) * k; B = o + (B - o) * k; }
 }
 
 public enum ShapeKind { Rectangle, Ellipse, Circle, Triangle }
@@ -137,6 +161,7 @@ public abstract class BoxItem : Item
 
     public override Rect2 Bounds() => Rect;
     public override void Offset(Vector2 d) { X += d.X; Y += d.Y; }
+    public override void Scale(Vector2 o, float k) { Rect = new Rect2(o + (Rect.Position - o) * k, Rect.Size * k); }
 }
 
 public class ShapeItem : BoxItem { public ShapeKind Shape { get; set; } }

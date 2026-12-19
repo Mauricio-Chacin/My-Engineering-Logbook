@@ -174,12 +174,14 @@ to `recordings/`).
 ## Customize (Phase 2.6)
 - Press **Custom** on the desk: the camera glides straight down over the cutting mat and the logbook hops into the middle.
 - The 4 tools on the mat corners are the menu: ruler (1, measurements), sticker pack (2, stickers), paint palette (3, colors), paper organizer (4, materials). Hover one to see its sketchy loop and label; arrows show the suggested order.
-- **Back to desk** returns the camera and the book.
+- **Esc** (or the [Esc] back to desk key on the mat) returns the camera and the book. Everything in every menu sits on the cutting mat (0.72 x 0.42 m).
 - Code: `scripts/Customize/CustomizeHub.cs` (camera + book moves) and `HubOverlay.cs` (all 2D drawing). Models: `tools/gen_models.py` (`make_ruler`, `make_sticker_pack`, `make_palette`, `make_paper_organizer`).
-- **1 Measurements** (click the ruler): drag the red ruler handles for width (9 to 21 cm) and height (12 to 29.7 cm), drag the protractor needle for the corners (0 sharp to 20 mm round), or pick A6 / A5 / B5 / Pocket. DONE saves to `user://logbook/look.json`. The book is the same model reshaped (`scripts/Logbook/Book/BookShape.cs`). While the Log is open the book goes back to 15 x 21 cm, because the pages keep their size for now.
-- **2 Stickers** (sticker pack): tabs MINE / BASICS / TAGS / EE, pages with < >, Upload in MINE. Drag a sticker with the glove onto the cover; drag a placed one to move it, or off the book to remove it. Drop (or click) the string tag to type on it.
-- **3 Paint** (palette): pick a paint blob or the color wheel; brush (3 sizes), bucket (one area / whole cover), eraser. The pointer is a brush whose tip shows the color.
-- **4 Materials** (paper organizer): PAPER = Graph / Lined / Dotted / Blank (the log pages and the PDF use it); COVER = Leather / Faux leather / Vinyl / Fabric (a grain over the paint color, never a color itself).
-- Stickers, Paint and Materials have **Flip cover** (front / back). Every menu saves only when you press DONE.
+- **1 Measurements** (click the ruler): drag the red ruler handles for width (9 to 21 cm) and height (12 to 29.7 cm), drag the protractor needle for the corners (0 sharp to 20 mm round), or pick A6 / A5 / B5 / Pocket. DONE saves to `user://logbook/look.json`. The book is the same model reshaped (`scripts/Logbook/Book/BookShape.cs`). Only the two front corners are rounded; the spine corners stay square. The pages follow the size: lines per page = (height - 3.8 cm) / 0.7 cm, line length = width - 2.2 cm (`PageGeometry.SetFromCover`). Small books show the same Log view zoomed in; very wide books show one page at a time (pan with right drag or Shift + wheel when it is wider than the window).
+- **2 Stickers** (sticker pack): tabs MINE / BASICS / TAGS / EE, pages with < >, Upload in MINE. Drag a sticker (hand pointer, `Cursors.Hand`) onto the cover; drag a placed one to move it, or off the book to remove it. Drop (or click) the string tag to type on it; the text shrinks to fit the tag.
+- **3 Paint** (palette): pick a paint blob or the color wheel; brush (3 sizes), bucket (one area / whole cover), eraser. The pointer is the paintbrush (`Cursors.Brush`) whose tip shows the color.
+- **4 Materials** (paper organizer): PAPER = Graph / Lined / Dotted / Blank (the log pages and the PDF use it); COVER = Leather / Faux leather / Vinyl / Fabric (a grain over the paint color, never a color itself). Leather has a soft grain and a stitched edge, vinyl a glossy sheen (`shaders/cover.gdshader`).
+- Stickers, Paint and Materials (cover) have the **COVER SIDE  FRONT | BACK** switch: clicking it flips the book.
+- Every menu has **Undo (Ctrl+Z)**, **Redo (Ctrl+Y)**, **Discard changes** (back to how it was when the menu opened) and **DONE** (or Esc), which saves.
+- Pointers are built from SVG in `scripts/Customize/Cursors.cs` (hand, paintbrush, and the triangle used by the Log).
 - Saved in `user://logbook/look.json` plus `cover_front.png` / `cover_back.png` (the paint). Built-in stickers are drawn by `tools/gen_stickers.py`.
 - Test drive: `godot -- --demo --custom`.

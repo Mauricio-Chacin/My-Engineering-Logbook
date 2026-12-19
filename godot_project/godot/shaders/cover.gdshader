@@ -12,6 +12,14 @@ uniform sampler2D paint_tex : source_color, filter_linear, hint_default_transpar
 uniform sampler2D grain_tex : filter_linear_mipmap, repeat_enable, hint_default_white;
 uniform vec2 grain_scale = vec2(4.0, 5.6);
 uniform float grain_strength = 0.0;
+// Finish of the material:
+//   stitch = 1 draws a stitched seam 0.45 cm inside the cover edge (leather);
+//   gloss  = 0..1 adds two soft diagonal shine streaks (vinyl).
+uniform float stitch = 0.0;
+uniform float gloss = 0.0;
+uniform vec2 cover_size_cm = vec2(15.0, 21.0);
+uniform float corner_cm = 0.4;          // radius of the rounded (front) corners
+uniform bool round_right = true;        // which side has the rounded corners
 // Color multiplied into the shadow side. A purple-grey (Volcano Smoke) keeps
 // shadows colorful instead of muddy, like printed posters.
 uniform vec4 shadow_color : source_color = vec4(0.70, 0.64, 0.74, 1.0);
@@ -40,9 +48,35 @@ varying vec3 shade;
 
 void fragment() {
 	vec4 paint = texture(paint_tex, UV);
-	vec3 col = mix(base_color.rgb, paint.rgb, paint.a);
+	// The paint layer is used as premultiplied color: unpainted / erased
+	// texels are (0,0,0,0), so the filtered edge of a stroke blends with the
+	// cover color instead of turning dark.
+	vec3 col = base_color.rgb * (1.0 - paint.a) + paint.rgb;
 	float g = texture(grain_tex, UV * grain_scale).r;      // 0.5 = no change
 	col *= 1.0 + (g - 0.5) * 2.0 * grain_strength;
+
+	// Stitched seam: distance to a rounded rectangle 0.45 cm inside the edge.
+	if (stitch > 0.0) {
+		vec2 p = UV * cover_size_cm;
+		vec2 half_size = cover_size_cm * 0.5 - vec2(0.45);
+		bool rounded_side = (p.x > cover_size_cm.x * 0.5) == round_right;
+		float r = rounded_side ? max(corner_cm - 0.45, 0.0) : 0.0;
+		vec2 q = abs(p - cover_size_cm * 0.5) - half_size + vec2(r);
+		float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;   // < 0 inside
+		// dashes: measured along the edge the pixel is closest to
+		float along = (q.x > q.y) ? p.y : p.x;
+		float dash = step(fract(along / 0.42), 0.6);
+		float thread = (1.0 - smoothstep(0.03, 0.055, abs(d))) * dash;
+		float groove = (1.0 - smoothstep(0.06, 0.12, abs(d))) * 0.12;
+		col *= 1.0 - groove * stitch;
+		col = mix(col, vec3(0.93, 0.87, 0.76), thread * stitch * 0.85);
+	}
+	// Gloss: two soft diagonal shine streaks (stylized, like a printed poster).
+	if (gloss > 0.0) {
+		float t = UV.x * 0.8 + UV.y * 0.6;
+		float shine = (1.0 - smoothstep(0.0, 0.05, abs(t - 0.42))) + 0.6 * (1.0 - smoothstep(0.0, 0.025, abs(t - 0.52)));
+		col = mix(col, vec3(1.0), shine * gloss * 0.22);
+	}
 	ALBEDO = col;
 
 	vec3 hsv = rgb2hsv(pow(max(ALBEDO, vec3(0.0)), vec3(1.0 / 2.2)));

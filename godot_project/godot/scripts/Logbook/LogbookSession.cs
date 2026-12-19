@@ -1,3 +1,4 @@
+using Godot;
 using System;
 using System.Collections.Generic;
 using MyEngineeringLogbook.Logbook.Model;
@@ -39,6 +40,31 @@ public class LogbookSession
         Text.Attach(Current);
         Items.Attach(Current);
         History.Reset(Current, Text.Caret);
+    }
+
+    /// <summary>The logbook size (so the page size) changed: keep every entry's
+    /// content, just re-flow it. Text re-wraps onto the new pages, free items
+    /// (drawings, pictures, stickers) that no longer fit are shrunk / shifted
+    /// back onto their page, and each entry starts right after the one before.</summary>
+    public void Reflow()
+    {
+        Vector2 page = Pages.PageGeometry.Size;
+        int next = Notebook.FirstEntryPage;
+        _sealedLines.Clear();
+        foreach (Entry e in Notebook.Entries)
+        {
+            int shift = next - e.FirstPage;          // the entry moves by this many pages
+            e.FirstPage = next;
+            foreach (Item it in e.Items)
+            {
+                it.Page += shift;
+                it.FitInto(page);
+            }
+            TextLayout.Layout(e);                    // updates PageCount for the new page size
+            next = e.LastPage + 1;
+        }
+        Text.Relayout();
+        Changed?.Invoke();
     }
 
     /// <summary>Remember the entry as it is now (see UndoHistory).</summary>

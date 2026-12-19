@@ -23,16 +23,38 @@ public partial class LogbookScreen
     /// <summary>Window resized: pick one or two pages, then re-place everything.</summary>
     private void OnViewportResized()
     {
-        bool single = Aspect < NarrowAspect;
-        if (single != _view.Single)
+        ChooseLayout(force: false);
+        ApplyView(animate: false);
+    }
+
+    /// <summary>One page at a time when the window is narrow, or when two pages of
+    /// this logbook would be too small to read (very wide logbooks: then the one
+    /// page is shown at a readable size and the user pans along it).
+    /// Used when the log opens (the logbook size may have changed) and on resize.</summary>
+    private void ChooseLayout(bool force)
+    {
+        float spreadAspect = BookRig.SpreadWidth / (BookRig.PageDepth + 0.02f);
+        bool single = Aspect < NarrowAspect || spreadAspect > Aspect * 1.25f;
+        if (force || single != _view.Single)
         {
             _view.Single = single;
             _view.Side = PageGeometry.IsLeftPage(_session.Text.CaretRect().page) ? -1 : 1;
-            _toolbar.SetCompact(single);
             UpdateCorners();
         }
+        _view.Wide = single && BookView.PageTooWide(Aspect);
+        _view.Center = _view.BaseRect().Position;      // wide pages start at their left edge
+        _toolbar.SetCompact(single, ToolbarUnits());
         _view.Zoom = 1;
-        ApplyView(animate: false);
+    }
+
+    /// <summary>Toolbar width in page units: the page / spread, or the window when the page is wider.</summary>
+    private float ToolbarUnits()
+    {
+        float units = _view.Single ? PageGeometry.Width : 2 * PageGeometry.Width;
+        if (!_view.Wide) return units;
+        Rect2 shown = _view.BaseRect();
+        float scale = _view.BasePixelsPerMeter(Aspect, Viewport.Y) * shown.Size.X / PageGeometry.Width;   // pixels per unit
+        return Mathf.Min(units, (Viewport.X - 40) / scale);
     }
 
     /// <summary>Moves the camera to the current view (a short sweep when animated).</summary>
@@ -63,7 +85,13 @@ public partial class LogbookScreen
         float units = _view.Single ? PageGeometry.Width : 2 * PageGeometry.Width;
         float scale = (b.X - a.X) / units;
         _toolbar.Scale = Vector2.One * scale;
-        if (_view.Single)
+        if (_view.Wide)
+        {
+            // Wide page: the toolbar stays put at the window's left while the page pans.
+            Vector2 pageTop = _view.BaseToScreen(new Vector2(shown.Position.X, -BookRig.PageDepth / 2), vp);
+            _toolbar.Position = new Vector2(20, pageTop.Y + (100 - _toolbar.Size.Y) * scale);
+        }
+        else if (_view.Single)
         {
             // Toolbar above the page: its bottom edge just overlaps the page top.
             Vector2 pageTop = _view.BaseToScreen(new Vector2(shown.Position.X, -BookRig.PageDepth / 2), vp);
@@ -89,6 +117,7 @@ public partial class LogbookScreen
     {
         var l = _rig.LeftCanvas;
         var r = _rig.RightCanvas;
+        Pages.PageCanvas.FlatArrows = _view.Single;
         if (_view.Single)
         {
             l.ShowBack = _left > Notebook.FirstEntryPage;
@@ -111,6 +140,7 @@ public partial class LogbookScreen
         if (!_view.Single || _view.Side == side) return;
         _view.Side = side;
         _view.Zoom = 1;
+        _view.Center = _view.BaseRect().Position;
         ApplyView(animate: true);
     }
 
@@ -156,7 +186,7 @@ public partial class LogbookScreen
     /// <summary>Right mouse drag while zoomed: move around the page.</summary>
     private void Pan(Vector2 screenDelta)
     {
-        if (_view.Zoom <= 1.01f) return;
+        if (_view.Zoom <= 1.01f && !_view.Wide) return;
         float ppm = _view.BasePixelsPerMeter(Aspect, Viewport.Y) * _view.Zoom;
         _view.Center = _view.ViewCenter(Aspect) - screenDelta / ppm;
         ApplyView(animate: false);

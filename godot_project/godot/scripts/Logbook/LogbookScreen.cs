@@ -101,11 +101,7 @@ public partial class LogbookScreen : Node
         // One page (narrow window) or both, decided before the camera moves.
         int caretPage = _session.Text.CaretRect().page;
         ShowSpread(SpreadFor(caretPage));
-        _view.Single = Aspect < NarrowAspect;
-        _view.Side = PageGeometry.IsLeftPage(caretPage) ? -1 : 1;
-        _view.Zoom = 1;
-        _toolbar.SetCompact(_view.Single);
-        UpdateCorners();
+        ChooseLayout(force: true);     // one / two pages, wide-page panning, toolbar width
         Vector3 surfaceOpen = _bookOpenPose.Origin + (_rig.SurfaceOrigin - _rig.GlobalPosition);
         _cameraReadPose = _view.CameraTransform(surfaceOpen, Aspect);
 
@@ -200,13 +196,25 @@ public partial class LogbookScreen : Node
         if (_state != State.Editing) return;
 
         // Zoom lens: mouse wheel zooms at the mouse; right-drag moves the view.
+        if (e is InputEventMouseButton { Pressed: true, ShiftPressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } sw && _view.Wide)
+        {
+            Pan(new Vector2(sw.ButtonIndex == MouseButton.WheelUp ? 60 : -60, 0));
+            GetViewport().SetInputAsHandled();
+            return;
+        }
         if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
         {
             ZoomAt(wheel.Position, _view.Zoom * (wheel.ButtonIndex == MouseButton.WheelUp ? 1.2f : 1 / 1.2f));
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right } rb) { _panning = rb.Pressed; return; }
+        // Wide pages: Shift + wheel (or a sideways wheel) also pans left / right.
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelLeft or MouseButton.WheelRight } side)
+        {
+            Pan(new Vector2(side.ButtonIndex == MouseButton.WheelLeft ? 60 : -60, 0));
+            return;
+        }
+        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right or MouseButton.Middle } rb) { _panning = rb.Pressed; return; }
         if (e is InputEventMouseMotion pan && _panning) { Pan(pan.Relative); return; }
 
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)

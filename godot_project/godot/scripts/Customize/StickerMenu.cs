@@ -7,17 +7,22 @@ using MyEngineeringLogbook.Logbook.UI;
 namespace MyEngineeringLogbook.Customize;
 
 /// <summary>
-/// Menu 2, "Stickers":
-///   - a sticker pack on the left (about a quarter of the screen) with 4 tabs
+/// Menu 2, "Stickers" (everything on the cutting mat):
+///   - a sticker pack on the left of the mat with 4 tabs
 ///     (MINE, BASICS, TAGS, EE), pages and prev / next buttons, plus an
 ///     Upload slot in MINE (same sticker library as the logbook);
-///   - drag a sticker with the glove onto the cover; drag a placed sticker to
+///   - drag a sticker (the pointer is a hand) onto the cover; drag a placed sticker to
 ///     move it, or off the book to remove it;
 ///   - the string tag: drop it (or click a placed one) and type its text;
-///   - Flip cover (front / back), and DONE.
+///   - the COVER SIDE switch (FRONT | BACK) flips the book.
 /// </summary>
 public partial class StickerMenu : CustomMenu
 {
+    protected override string Number => "2";
+    protected override string Title => "STICKERS";
+    protected override int Step => 1;
+    protected override bool HasSideSwitch => true;
+
     private const int Cols = 3, Rows = 4, PerPage = Cols * Rows;
     private const string UploadSlot = "+upload";
 
@@ -30,21 +35,25 @@ public partial class StickerMenu : CustomMenu
     private CoverSticker _editingTag;
     private FileDialog _upload;
     private Button _prev, _next;
+    private Button _smaller, _bigger;    // resize the selected sticker
+    private CoverSticker _selected;      // last sticker dropped / clicked (the one − / + resize)
+    private const float MinCm = 1.5f, MaxCm = 10f, StepCm = 0.5f;
 
     public override Vector2 BookTopLeft(LogbookLook look)
-        => new(0.01f, -look.HeightCm / 200f - 0.01f);
+        => new(-0.07f, -look.HeightCm / 200f - 0.01f);
 
     public override void _Ready()
     {
         base._Ready();
-        AddChild(CustomizeUi.TitleTape("2", "STICKERS"));
-        AddDone("Save & exit");
-        AddFlip();
-
         _prev = CustomizeUi.Chip("  <  ", () => TurnPage(-1));
         _next = CustomizeUi.Chip("  >  ", () => TurnPage(+1));
         AddChild(_prev);
         AddChild(_next);
+
+        _smaller = CustomizeUi.Chip("  −  ", () => Resize(-StepCm));
+        _bigger = CustomizeUi.Chip("  +  ", () => Resize(+StepCm));
+        AddChild(_smaller);
+        AddChild(_bigger);
 
         // Text field for the string tag.
         _tagEdit = new LineEdit { PlaceholderText = "Type to write on the tag", Visible = false, MaxLength = 28 };
@@ -75,13 +84,23 @@ public partial class StickerMenu : CustomMenu
     public override void Begin()
     {
         base.Begin();
-        Input.MouseMode = Input.MouseModeEnum.Hidden;     // the glove is drawn instead
+        Cursors.Triangle();      // the same triangular pointer as the Log
         _page = 0;
+    }
+
+    /// <summary>Undo / Redo replaced the sticker list: forget the old objects.</summary>
+    public override void Restored()
+    {
+        _editingTag = null;
+        _tagEdit.Visible = false;
+        _moving = null;
+        _selected = null;
+        base.Restored();
     }
 
     public override void End()
     {
-        Input.MouseMode = Input.MouseModeEnum.Visible;
+        base.End();
         FinishTag();
         _dragId = null;
         _moving = null;
@@ -99,8 +118,9 @@ public partial class StickerMenu : CustomMenu
     private void TurnPage(int d) => _page = Mathf.Clamp(_page + d, 0, Pages - 1);
 
     // ----------------------------------------------------------- screen layout
-    private Rect2 Pack => new(new Vector2(36, 96) * S, new Vector2(Mathf.Max(300 * S, Size.X * 0.25f), 580 * S));
-    private Rect2 PageArea => new(Pack.Position + new Vector2(16, 96) * S, new Vector2(Pack.Size.X - 32 * S, 390 * S));
+    // The pack sits on the left of the mat (its tabs stick out on its right edge).
+    private Rect2 Pack => new(M(0.015f, 0.15f), new Vector2(300, 530) * S);
+    private Rect2 PageArea => new(Pack.Position + new Vector2(16, 90) * S, new Vector2(Pack.Size.X - 32 * S, 350 * S));
     private Rect2 TabRect(int i) => new(new Vector2(Pack.End.X - 4 * S, Pack.Position.Y + (120 + i * 96) * S), new Vector2(40, 88) * S);
 
     private Rect2 Cell(int k)
@@ -117,6 +137,15 @@ public partial class StickerMenu : CustomMenu
         _next.Position = new Vector2(Pack.End.X - 20 * s - _next.Size.X * s, Pack.End.Y - 66 * s);
         _prev.Disabled = _page == 0;
         _next.Disabled = _page >= Pages - 1;
+        // STICKER SIZE  [−] [+]  under the COVER SIDE switch
+        Vector2 c = M(0.85f, 0.62f);
+        _smaller.Scale = _bigger.Scale = Vector2.One * s;
+        _smaller.Position = c + new Vector2(-92, -2) * s;
+        _bigger.Position = c + new Vector2(92 - _bigger.Size.X, -2) * s;
+        bool has = _selected != null && Look.Stickers.Contains(_selected) && _selected.Side == Hub.Side;
+        if (!has) _selected = null;
+        _smaller.Disabled = !has || _selected.SizeCm <= MinCm;
+        _bigger.Disabled = !has || _selected.SizeCm >= MaxCm;
         if (_editingTag != null)
         {
             _tagEdit.Scale = Vector2.One * s;
@@ -133,6 +162,15 @@ public partial class StickerMenu : CustomMenu
             if (mb.Pressed) Press(mb.Position);
             else Release(mb.Position);
         }
+        else if (ev is InputEventMouseButton { Pressed: true } wheel
+                 && wheel.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
+        {
+            // mouse wheel over a placed sticker: bigger / smaller
+            CoverSticker under = StickerAt(wheel.Position);
+            if (under == null) return;
+            _selected = under;
+            Resize(wheel.ButtonIndex == MouseButton.WheelUp ? StepCm : -StepCm);
+        }
         else if (ev is InputEventMouseMotion mm && _moving != null)
         {
             if (mm.Position.DistanceTo(_pressAt) > 4) _moved = true;
@@ -146,6 +184,7 @@ public partial class StickerMenu : CustomMenu
     private void Press(Vector2 p)
     {
         FinishTag();
+        if (ClickSideSwitch(p)) return;
         for (int i = 0; i < Stickers.Tabs.Length; i++)
             if (TabRect(i).HasPoint(p)) { _tab = i; _page = 0; return; }
         var items = Items();
@@ -166,7 +205,9 @@ public partial class StickerMenu : CustomMenu
             Vector2 d = (uv - new Vector2(st.U, st.V)) * new Vector2(Look.WidthCm, Look.HeightCm);
             if (d.Length() < st.SizeCm * 0.45f)
             {
+                Hub.Checkpoint();                  // undo step: before the move / removal
                 _moving = st;
+                _selected = st;
                 _pressAt = p;
                 _moved = false;
                 Look.Stickers.RemoveAt(i);        // move it to the top of the pile
@@ -197,13 +238,15 @@ public partial class StickerMenu : CustomMenu
     /// <summary>Adds a sticker to the cover facing up (also used by the demo).</summary>
     public CoverSticker Drop(string id, Vector2 uv)
     {
+        Hub.Checkpoint();                          // undo step: before the new sticker
         var st = new CoverSticker
         {
             Side = Hub.Side, Id = id, U = uv.X, V = uv.Y,
-            SizeCm = id == Stickers.TagId ? 6f : 3.5f,
+            SizeCm = id == Stickers.TagId ? 7f : 3.5f,
             Rotation = id == Stickers.TagId ? -0.08f : (float)GD.RandRange(-0.15, 0.15),
         };
         Look.Stickers.Add(st);
+        _selected = st;
         Hub.RefreshBook();
         if (id == Stickers.TagId) EditTag(st);
         return st;
@@ -215,17 +258,45 @@ public partial class StickerMenu : CustomMenu
         _tagEdit.Text = st.Text;
         _tagEdit.Visible = true;
         _tagEdit.GrabFocus();
-        Input.MouseMode = Input.MouseModeEnum.Visible;      // a normal pointer while typing
     }
 
     /// <summary>Puts the typed text on the tag (also used by the demo).</summary>
     public void FinishTag()
     {
         if (_editingTag == null) return;
-        _editingTag.Text = _tagEdit.Text.Trim();
+        string text = _tagEdit.Text.Trim();
+        CoverSticker tag = _editingTag;
         _editingTag = null;
         _tagEdit.Visible = false;
-        if (IsVisibleInTree()) Input.MouseMode = Input.MouseModeEnum.Hidden;
+        if (text == tag.Text) return;
+        Hub.Checkpoint();                          // undo step: before the new text
+        // the checkpoint copied the list; edit the same tag in the live list
+        tag.Text = text;
+        Hub.RefreshBook();
+    }
+
+    /// <summary>Topmost placed sticker under a screen point (on the side facing up), or null.</summary>
+    private CoverSticker StickerAt(Vector2 p)
+    {
+        Vector2 uv = Hub.ScreenToCover(p);
+        for (int i = Look.Stickers.Count - 1; i >= 0; i--)
+        {
+            CoverSticker st = Look.Stickers[i];
+            if (st.Side != Hub.Side) continue;
+            Vector2 d = (uv - new Vector2(st.U, st.V)) * new Vector2(Look.WidthCm, Look.HeightCm);
+            if (d.Length() < st.SizeCm * 0.45f) return st;
+        }
+        return null;
+    }
+
+    /// <summary>Makes the selected sticker bigger (+) or smaller (−), in cm (also used by the demo).</summary>
+    public void Resize(float deltaCm)
+    {
+        if (_selected == null) return;
+        float size = Mathf.Clamp(_selected.SizeCm + deltaCm, MinCm, MaxCm);
+        if (Mathf.IsEqualApprox(size, _selected.SizeCm)) return;
+        Hub.Checkpoint();                          // undo step: before the resize
+        _selected.SizeCm = size;
         Hub.RefreshBook();
     }
 
@@ -237,18 +308,17 @@ public partial class StickerMenu : CustomMenu
     {
         if (Size.Y < 10 || Look == null) return;
         float s = S;
-        CustomizeUi.DrawSteps(this, 1, s);
+        DrawCommon(s);
+        DrawSizeControl(s);
         DrawPack(s);
-        DrawSidePills(s);
         Vector2 m = GetLocalMousePosition();
         if (_dragId != null && Stickers.Texture(_dragId) is { } tex)
         {
-            // Sticker under the glove, at about the size it will have on the cover.
-            float cm = _dragId == Stickers.TagId ? 6f : 3.5f;
+            // Sticker under the hand, at about the size it will have on the cover.
+            float cm = _dragId == Stickers.TagId ? 7f : 3.5f;
             float px = Hub.CoverToScreen(new Vector2(cm / Look.WidthCm, 0)).X - Hub.CoverToScreen(Vector2.Zero).X;
             DrawTextureRect(tex, new Rect2(m - new Vector2(px, px) / 2, new Vector2(px, px)), false);
         }
-        if (_editingTag == null) Glove(m + new Vector2(-6, -4) * s, s, _dragId != null || _moving != null);
     }
 
     private void DrawPack(float s)
@@ -309,34 +379,20 @@ public partial class StickerMenu : CustomMenu
         DrawString(serif, new Vector2(pk.Position.X, pk.End.Y - 36 * s), $"Page {_page + 1} / {Pages}", HorizontalAlignment.Center, pk.Size.X, (int)(22 * s), CustomizeUi.Chalk);
     }
 
-    /// <summary>The playful glove pointer (index finger points at the mouse).</summary>
-    private void Glove(Vector2 m, float s, bool grabbing)
+    /// <summary>"STICKER SIZE" caption and value between the − / + buttons, and a
+    /// dashed ring around the selected sticker.</summary>
+    private void DrawSizeControl(float s)
     {
-        Color glove = new("FFFDF8"), line = PaperStyle.Ink;
-        Vector2 o = m + new Vector2(6, 4) * s;
-        var palm = new Rect2(o + new Vector2(-4, 26) * s, new Vector2(40, 34) * s);
-        void Finger(Vector2 a, float len)
-        {
-            var r = new Rect2(a, new Vector2(11 * s, len * s));
-            var sb = new StyleBoxFlat { BgColor = glove, BorderColor = line };
-            sb.SetBorderWidthAll((int)Mathf.Max(1, 2 * s));
-            sb.SetCornerRadiusAll((int)(6 * s));
-            DrawStyleBox(sb, r);
-        }
-        if (!grabbing) Finger(o + new Vector2(-6, 0), 36);                 // pointing finger
-        Finger(o + new Vector2(5, grabbing ? 18 : 14), 26);
-        Finger(o + new Vector2(16, grabbing ? 20 : 16), 24);
-        Finger(o + new Vector2(27, grabbing ? 22 : 19), 20);
-        var pb = new StyleBoxFlat { BgColor = glove, BorderColor = line };
-        pb.SetBorderWidthAll((int)Mathf.Max(1, 2 * s));
-        pb.SetCornerRadiusAll((int)(12 * s));
-        DrawStyleBox(pb, palm);
-        DrawSetTransform(o + new Vector2(-8, 44) * s, -0.6f, Vector2.One);   // thumb
-        DrawStyleBox(pb, new Rect2(new Vector2(-8, -6) * s, new Vector2(22, 12) * s));
-        DrawSetTransform(Vector2.Zero, 0, Vector2.One);
-        var cuff = new Rect2(o + new Vector2(-2, 58) * s, new Vector2(36, 12) * s);
-        DrawRect(cuff, PaperStyle.Coral);
-        DrawRect(cuff, line, false, 2 * s);
-        DrawArc(o + new Vector2(18, 44) * s, 6 * s, 0.4f, 2.7f, 8, line, 1.5f * s);   // smile crease
+        Vector2 c = M(0.85f, 0.62f);
+        DrawString(PaperStyle.Jost, c + new Vector2(-92, -12) * s, "STICKER SIZE", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
+        string value = _selected != null ? $"{_selected.SizeCm:0.0} cm" : "pick one";
+        DrawString(PaperStyle.Jost, c + new Vector2(-50, 26) * s, value, HorizontalAlignment.Center, 100 * s, (int)(15 * s), CustomizeUi.Chalk);
+        var hand = GD.Load<FontFile>("res://assets/fonts/Pacifico-Regular.ttf");
+        DrawString(hand, c + new Vector2(-92, 66) * s, "or mouse wheel on a sticker", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
+        if (_selected == null || _moving != null) return;
+        Vector2 center = Hub.CoverToScreen(new Vector2(_selected.U, _selected.V));
+        float r = Hub.CoverToScreen(new Vector2(_selected.U + _selected.SizeCm * 0.55f / Look.WidthCm, _selected.V)).X - center.X;
+        for (int k = 0; k < 24; k += 2)
+            DrawArc(center, r, Mathf.Tau * k / 24f, Mathf.Tau * (k + 1) / 24f, 6, PaperStyle.Coral, 2f * s, true);
     }
 }

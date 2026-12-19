@@ -15,6 +15,9 @@ namespace MyEngineeringLogbook.Logbook.Book;
 public class BookView
 {
     public bool Single;
+    /// <summary>One page wider than the window at reading size (very wide
+    /// logbooks): the page is framed by its height and you pan sideways.</summary>
+    public bool Wide;
     public int Side = -1;
     public float Zoom = 1f;
     /// <summary>Zoom center in book coordinates (meters, x right, z down the page).</summary>
@@ -38,12 +41,19 @@ public class BookView
     }
 
     /// <summary>Camera height above the pages that fits "rect" into the window.</summary>
-    private static float HeightFor(Rect2 rect, float aspect)
+    private float HeightFor(Rect2 rect, float aspect)
     {
         float t = Mathf.Tan(Mathf.DegToRad(Fov / 2));
         float forHeight = rect.Size.Y * MarginH / 2 / t;
         float forWidth = rect.Size.X * MarginW / 2 / (t * aspect);
-        return Mathf.Max(forHeight, forWidth);
+        return Wide ? forHeight : Mathf.Max(forHeight, forWidth);
+    }
+
+    /// <summary>Would one page, framed by its height, be wider than the window?</summary>
+    public static bool PageTooWide(float aspect)
+    {
+        float pageW = BookRig.PageWidth + 0.004f, d = BookRig.PageDepth + ToolbarRoom;
+        return pageW * MarginW / aspect > d * MarginH;
     }
 
     /// <summary>Camera transform (world) for this view. "surface" = world point on the page plane at the book origin.</summary>
@@ -62,9 +72,15 @@ public class BookView
     public Vector2 ViewCenter(float aspect)
     {
         Rect2 b = BaseRect();
-        if (Zoom <= 1.001f) return b.GetCenter();
-        Vector2 half = b.Size / 2 / Zoom;
-        return Center.Clamp(b.Position + half, b.End - half);
+        if (Zoom <= 1.001f && !Wide) return b.GetCenter();
+        // Half of what the window shows (meters), then keep the view on the book.
+        float t = Mathf.Tan(Mathf.DegToRad(Fov / 2));
+        float h = HeightFor(b, aspect) / Zoom;
+        var half = new Vector2(h * t * aspect, h * t);
+        Vector2 c = b.GetCenter();
+        float x = half.X * 2 >= b.Size.X ? c.X : Mathf.Clamp(Center.X, b.Position.X + half.X, b.End.X - half.X);
+        float y = half.Y * 2 >= b.Size.Y ? c.Y : Mathf.Clamp(Center.Y, b.Position.Y + half.Y, b.End.Y - half.Y);
+        return new Vector2(x, y);
     }
 
     /// <summary>Pixels per meter on screen at zoom 1 (for the toolbar and page textures).</summary>
@@ -78,7 +94,17 @@ public class BookView
     public Vector2 BaseToScreen(Vector2 bookPoint, Vector2 viewport)
     {
         float aspect = viewport.X / viewport.Y;
-        return viewport / 2 + (bookPoint - BaseRect().GetCenter()) * BasePixelsPerMeter(aspect, viewport.Y);
+        Vector2 center = Wide ? ViewCenterAtZoom1(aspect) : BaseRect().GetCenter();
+        return viewport / 2 + (bookPoint - center) * BasePixelsPerMeter(aspect, viewport.Y);
+    }
+
+    private Vector2 ViewCenterAtZoom1(float aspect)
+    {
+        float z = Zoom;
+        Zoom = 1;
+        Vector2 c = ViewCenter(aspect);
+        Zoom = z;
+        return c;
     }
 
     /// <summary>Book point under a screen point at the CURRENT zoom.</summary>

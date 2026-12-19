@@ -74,6 +74,8 @@ public static class CoverLook
             skin.SetPaint(paint.Textures[side]);
             var (grain, strength, tiles) = Materials.Grain(look.Cover);
             skin.SetGrain(grain, strength, tiles * new Vector2(look.WidthCm / 15f, look.HeightCm / 21f));
+            skin.SetFinish(look.Cover == "leather" ? 1f : 0f, look.Cover == "vinyl" ? 1f : 0f,
+                           new Vector2(look.WidthCm, look.HeightCm), look.CornerMm / 10f);
             var specs = new List<CoverSkin.StickerSpec>();
             foreach (CoverSticker s in look.Stickers)
                 if (s.Side == side)

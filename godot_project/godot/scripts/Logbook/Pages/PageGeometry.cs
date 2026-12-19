@@ -5,23 +5,42 @@ namespace MyEngineeringLogbook.Logbook.Pages;
 /// <summary>
 /// Sizes of a logbook page, in PAGE UNITS. Everything on a page (text, drawings,
 /// pictures) is stored in these units; the 3D page and the PDF only scale them.
-/// 700 x 980 has the same shape as the 3D page (A5-like, 1 : 1.4).
+/// The standard page (15 x 21 cm book) is 700 x 980 units. Customize >
+/// Measurements changes the page size: one unit is always the same length on
+/// paper, so a smaller book has a smaller page (fewer, shorter lines) and a
+/// bigger book a bigger one. The top band, margins and line spacing never change.
 /// </summary>
 public static class PageGeometry
 {
-    public const float Width = 700f;
-    public const float Height = 980f;
-    public static readonly Vector2 Size = new(Width, Height);
+    /// <summary>Page units per centimeter (700 units = 14.4 cm, 980 units = 20.2 cm).</summary>
+    public const float UnitsPerCmX = 700f / 14.4f, UnitsPerCmY = 980f / 20.2f;
+    /// <summary>The page is this much smaller than the cover (cm): cover overhang.</summary>
+    public const float CoverOverhangW = 0.6f, CoverOverhangH = 0.8f;
+
+    public static float Width { get; private set; } = 700f;
+    public static float Height { get; private set; } = 980f;
+    public static Vector2 Size => new(Width, Height);
+    /// <summary>Page size in centimeters.</summary>
+    public static float WidthCm => Width / UnitsPerCmX;
+    public static float HeightCm => Height / UnitsPerCmY;
+
+    /// <summary>Sets the page size from the logbook (cover) size in cm.</summary>
+    public static void SetFromCover(float coverWcm, float coverHcm)
+    {
+        Width = Mathf.Round((coverWcm - CoverOverhangW) * UnitsPerCmX);
+        Height = Mathf.Round((coverHcm - CoverOverhangH) * UnitsPerCmY);
+    }
 
     /// <summary>Distance between two ruled lines. Text lines snap to this grid.</summary>
     public const float Rule = 30f;
     /// <summary>The top band is left free for the washi-tape toolbar.</summary>
     public const float FirstRuleY = 120f;
-    public const float LastRuleY = 840f;
+    /// <summary>Last ruled line: 140 units above the bottom edge (room for the symbols strip).</summary>
+    public static float LastRuleY => FirstRuleY + Mathf.Floor((Height - 140f - FirstRuleY) / Rule) * Rule;
     public const float MarginX = 66f;        // red margin line
     public const float TextLeft = 80f;
-    public const float TextRight = 652f;
-    public const float SymbolsY = 870f;       // electronic-symbols strip
+    public static float TextRight => Width - 48f;
+    public static float SymbolsY => Height - 110f;       // electronic-symbols strip
     public const float CornerSize = 70f;      // folded corner (page-turn button)
 
     public static float TextWidth => TextRight - TextLeft;

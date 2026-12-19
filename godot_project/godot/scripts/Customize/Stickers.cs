@@ -61,8 +61,8 @@ public static class Materials
             Cache[id] = tex = Make(id);
         return id switch
         {
-            "leather" => (tex, 0.22f, new Vector2(2.0f, 2.8f)),
-            "faux_leather" => (tex, 0.12f, new Vector2(3.0f, 4.2f)),
+            "leather" => (tex, 0.14f, new Vector2(2.0f, 2.8f)),       // soft pebble grain (+ stitched edge)
+            "faux_leather" => (tex, 0.08f, new Vector2(3.0f, 4.2f)),
             "fabric" => (tex, 0.28f, new Vector2(10f, 14f)),
             _ => (tex, 0.05f, new Vector2(1.5f, 2.1f)),            // vinyl: smooth, a faint sheen
         };
@@ -88,10 +88,14 @@ public static class Materials
             var noise = new FastNoiseLite { Seed = 3 };
             if (id == "leather")
             {
-                // Leather: cells (pebbled grain) with dark creases between them.
+                // Leather: soft rounded pebbles (distance to the nearest cell
+                // center), with a gentle wobble so it doesn't look like a pattern.
                 noise.NoiseType = FastNoiseLite.NoiseTypeEnum.Cellular;
-                noise.CellularReturnType = FastNoiseLite.CellularReturnTypeEnum.Distance2Sub;
-                noise.Frequency = 0.06f;
+                noise.CellularReturnType = FastNoiseLite.CellularReturnTypeEnum.Distance;
+                noise.CellularJitter = 0.9f;
+                noise.Frequency = 0.045f;
+                noise.DomainWarpEnabled = true;
+                noise.DomainWarpAmplitude = 6f;
             }
             else
             {

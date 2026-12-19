@@ -9,8 +9,9 @@ namespace MyEngineeringLogbook.Customize;
 /// 2D layer drawn over the top-down mat view of <see cref="CustomizeHub"/>:
 ///   - rough sketch loops around each tool (they "boil" and turn coral on hover),
 ///   - numbered badges 1..4 and the hover label card,
-///   - dashed flow arrows 1 -> 2 -> 3 -> 4 with hand-written "then" / "last",
-///   - the CUSTOMIZE washi-tape title and the "Back to desk" button.
+///   - dashed flow arrows 1 -> 2 -> 3 -> 4 with hand-written "then" / "next" / "last"
+///     (dashes are skipped wherever they would cross a loop, the book or the title),
+///   - the CUSTOMIZE washi-tape title and the "Esc back to desk" key.
 /// Everything is drawn in _Draw() from the tools' screen rectangles, so it
 /// follows the 3D models at any window size.
 /// </summary>
@@ -34,6 +35,8 @@ public partial class HubOverlay : Control
     private float _time;
     private string _noteText = "";
     private float _noteUntil = -1f;
+    private WashiTape _tape;
+    private Button _esc;
 
     public HubOverlay() { }   // Godot needs an empty constructor; not used
 
@@ -54,32 +57,41 @@ public partial class HubOverlay : Control
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);   // fill the whole window
         MouseFilter = MouseFilterEnum.Stop;
 
-        // Title: "CUSTOMIZE" on a strip of washi tape, top center.
-        var tape = new WashiTape { Name = "Title", Size = new Vector2(380, 58) };
-        tape.SetAnchorsPreset(LayoutPreset.CenterTop);
-        tape.Position = new Vector2(-190, 14);
-        AddChild(tape);
+        // Title: "CUSTOMIZE" on a strip of washi tape, top of the mat (placed in _Process).
+        _tape = new WashiTape { Name = "Title", Size = new Vector2(270, 50) };
+        AddChild(_tape);
         var title = new Label
         {
             Text = "CUSTOMIZE",
             HorizontalAlignment = HorizontalAlignment.Center,
             VerticalAlignment = VerticalAlignment.Center,
-            Size = tape.Size,
+            Size = _tape.Size,
         };
-        title.AddThemeFontOverride("font", new FontVariation { BaseFont = PaperStyle.Jost, SpacingGlyph = 7, VariationEmbolden = 0.6f });
-        title.AddThemeFontSizeOverride("font_size", 28);
+        title.AddThemeFontOverride("font", new FontVariation { BaseFont = PaperStyle.Jost, SpacingGlyph = 6, VariationEmbolden = 0.6f });
+        title.AddThemeFontSizeOverride("font_size", 24);
         title.AddThemeColorOverride("font_color", new Color("F3E9D6"));
-        tape.AddChild(title);
+        _tape.AddChild(title);
 
-        // "Back to desk" chip, bottom center.
-        var back = new Button { Text = "◀  Back to desk", Name = "Back" };
-        PaperStyle.Chip(back);
-        back.SetAnchorsPreset(LayoutPreset.CenterBottom);
-        back.Size = new Vector2(220, 46);
-        back.Position = new Vector2(-110, -66);
-        back.Pressed += () => BackPressed?.Invoke();
-        AddChild(back);
+        // [Esc] back to desk (the Esc key does the same).
+        _esc = CustomizeUi.KeyChip("Esc", "back to desk", () => BackPressed?.Invoke());
+        _esc.Name = "Back";
+        AddChild(_esc);
+    }
 
+    /// <summary>UI scale: 1 when the mat is 690 px tall (a 720 p window).</summary>
+    private float S => Mathf.Max(0.3f, _hub.MatScreenRect().Size.Y / 690f);
+
+    /// <summary>Title and Esc key: centered between loops 1 and 2, at the top of the mat.</summary>
+    private void PlaceTitle()
+    {
+        float s = S;
+        Rect2 mat = _hub.MatScreenRect();
+        Rect2 r0 = _hub.ScreenRect(_hub.Tools[0]), r1 = _hub.ScreenRect(_hub.Tools[1]);
+        float cx = (r0.End.X + r1.Position.X) / 2f;
+        _tape.Scale = Vector2.One * s;
+        _tape.Position = new Vector2(cx - _tape.Size.X * s / 2f, mat.Position.Y + 12 * s);
+        _esc.Scale = Vector2.One * s;
+        _esc.Position = new Vector2(cx - _esc.Size.X * s / 2f, _tape.Position.Y + 58 * s);
     }
 
     public void Show(CanvasLayer layer)
@@ -117,6 +129,7 @@ public partial class HubOverlay : Control
             if (d.LengthSquared() <= 1f) hover = i;
         }
         _hover = _forced >= 0 ? _forced : hover;
+        PlaceTitle();
         MouseDefaultCursorShape = hover >= 0 ? CursorShape.PointingHand : CursorShape.Arrow;
         QueueRedraw();
     }
@@ -137,7 +150,7 @@ public partial class HubOverlay : Control
         var tools = _hub.Tools;
         var rects = new Rect2[tools.Length];
         for (int i = 0; i < tools.Length; i++) rects[i] = _hub.ScreenRect(tools[i]);
-        float s = Size.Y / 720f;                     // UI scale: 1 at 720 p
+        float s = S;
 
         DrawArrows(rects, _hub.BookScreenRect(), s);
         for (int i = 0; i < tools.Length; i++)
@@ -156,12 +169,12 @@ public partial class HubOverlay : Control
 
         if (_hover >= 0) DrawLabel(rects[_hover], _hover, s);
 
-        // Short note card above the Back button.
+        // Short note card under the Esc key.
         if (_time < _noteUntil)
         {
             int fs = (int)(18 * s);
             float w = PaperStyle.Jost.GetStringSize(_noteText, HorizontalAlignment.Left, -1, fs).X + 32 * s;
-            var box = new Rect2(Size.X / 2 - w / 2, Size.Y - 120 * s, w, 36 * s);
+            var box = new Rect2(_esc.Position.X + _esc.Size.X * s / 2 - w / 2, _esc.Position.Y + 44 * s, w, 36 * s);
             DrawStyleBox(PaperStyle.Box(PaperStyle.Paper), box);
             DrawString(PaperStyle.Jost, box.Position + new Vector2(16 * s, 24 * s), _noteText, HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
         }
@@ -239,50 +252,99 @@ public partial class HubOverlay : Control
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 
-    /// <summary>Dashed flow arrows: 1 -> 2 over the top ("then"), 2 -> 3 behind
-    /// the book (the dashes hide where the book is), 3 -> 4 along the bottom ("last").</summary>
+    /// <summary>Dashed flow arrows (as in the mockup):
+    ///   1 -> 2 over the top ("then"),
+    ///   2 -> 3 down between the book and tool 4, then left under the book ("next"),
+    ///   3 -> 4 along the bottom edge of the mat ("last").
+    /// No dash is drawn inside a loop, the book or the title.</summary>
     private void DrawArrows(Rect2[] r, Rect2 book, float s)
     {
-        Rect2 hide = book.Grow(10 * s);
         Color col = new(Chalk, 0.85f);
+        Rect2 mat = _hub.MatScreenRect();
+        _hide.Clear();
+        _hide.Add(book.Grow(12 * s));
+        _hide.Add(new Rect2(_tape.Position, _tape.Size * s).Merge(new Rect2(_esc.Position, _esc.Size * s)).Grow(8 * s));
+        _loops = r;
+        int fs = (int)(18 * s);
 
-        // 1 -> 2 : arc over the top
-        Vector2 a = new(r[0].End.X + 6 * s, r[0].GetCenter().Y - r[0].Size.Y * 0.15f);
-        Vector2 b = new(r[1].Position.X - 6 * s, r[1].GetCenter().Y - r[1].Size.Y * 0.15f);
-        Vector2 ctl = new((a.X + b.X) / 2, Mathf.Min(a.Y, b.Y) - 70 * s);
-        DashedCurve(a, ctl, b, col, s, hide);
-        DrawString(Hand, Bezier(a, ctl, b, 0.5f) + new Vector2(-20, -14) * s, "then", HorizontalAlignment.Left, -1, (int)(18 * s), Chalk);
+        // 1 -> 2 : arc over the top, below the Esc key
+        Vector2 a = new(r[0].End.X + r[0].Size.X * 0.09f + 8 * s, r[0].GetCenter().Y - r[0].Size.Y * 0.2f);
+        Vector2 b = new(r[1].Position.X - r[1].Size.X * 0.09f - 8 * s, r[1].GetCenter().Y - r[1].Size.Y * 0.1f);
+        float top = Mathf.Max(_esc.Position.Y + 48 * s, Mathf.Min(a.Y, b.Y) - 10 * s);
+        var path = Smooth(new[] { a, new Vector2(Mathf.Lerp(a.X, b.X, 0.3f), top), new Vector2(Mathf.Lerp(a.X, b.X, 0.7f), top), b });
+        DashedPath(path, col, s);
+        DrawString(Hand, new Vector2((a.X + b.X) / 2 - 20 * s, top + 30 * s), "then", HorizontalAlignment.Left, -1, fs, Chalk);
 
-        // 2 -> 3 : diagonal, behind the book
-        a = new Vector2(r[1].Position.X + 8 * s, r[1].End.Y - 4 * s);
-        b = new Vector2(r[2].End.X - 8 * s, r[2].Position.Y + 4 * s);
-        ctl = (a + b) / 2 + new Vector2(0, -20 * s);
-        DashedCurve(a, ctl, b, col, s, hide);
+        // 2 -> 3 : down the gap right of the book, then left under it
+        float colX = (book.End.X + Mathf.Min(r[1].Position.X, r[3].Position.X)) / 2f;
+        float low = Mathf.Min(book.End.Y + 26 * s, mat.End.Y - 60 * s);
+        a = new Vector2(Mathf.Max(colX + 30 * s, r[1].Position.X + r[1].Size.X * 0.15f), r[1].End.Y + 8 * s);
+        b = new Vector2(r[2].End.X + r[2].Size.X * 0.09f + 8 * s, low - 14 * s);
+        path = Smooth(new[] { a, new Vector2(colX, a.Y + 40 * s), new Vector2(colX, low - 50 * s), new Vector2(colX - 50 * s, low), new Vector2(book.GetCenter().X, low + 4 * s), b });
+        DashedPath(path, col, s);
+        DrawString(Hand, new Vector2(colX - 52 * s, (a.Y + low) / 2 + 30 * s), "next", HorizontalAlignment.Left, -1, fs, Chalk);
 
-        // 3 -> 4 : arc along the bottom
-        a = new Vector2(r[2].End.X + 6 * s, r[2].GetCenter().Y + r[2].Size.Y * 0.3f);
-        b = new Vector2(r[3].Position.X - 6 * s, r[3].GetCenter().Y + r[3].Size.Y * 0.3f);
-        ctl = new Vector2((a.X + b.X) / 2, Mathf.Max(a.Y, b.Y) + 60 * s);
-        DashedCurve(a, ctl, b, col, s, hide);
-        DrawString(Hand, Bezier(a, ctl, b, 0.5f) + new Vector2(-16, -12) * s, "last", HorizontalAlignment.Left, -1, (int)(18 * s), Chalk);
+        // 3 -> 4 : along the bottom of the mat
+        float bottom = mat.End.Y - 20 * s;
+        a = new Vector2(r[2].GetCenter().X + r[2].Size.X * 0.2f, r[2].End.Y + 6 * s);
+        b = new Vector2(r[3].Position.X - r[3].Size.X * 0.09f - 8 * s, r[3].GetCenter().Y + r[3].Size.Y * 0.3f);
+        path = Smooth(new[] { a, new Vector2(Mathf.Lerp(a.X, b.X, 0.3f), bottom), new Vector2(Mathf.Lerp(a.X, b.X, 0.75f), bottom), b });
+        DashedPath(path, col, s);
+        DrawString(Hand, new Vector2((a.X + b.X) / 2 - 16 * s, bottom - 8 * s), "last", HorizontalAlignment.Left, -1, fs, Chalk);
+    }
+
+    private readonly List<Rect2> _hide = new();
+    private Rect2[] _loops = Array.Empty<Rect2>();
+
+    /// <summary>Is p inside a loop (ellipse, a bit bigger than drawn), the book or the title?</summary>
+    private bool Hidden(Vector2 p)
+    {
+        foreach (Rect2 h in _hide)
+            if (h.HasPoint(p)) return true;
+        foreach (Rect2 r in _loops)
+        {
+            Vector2 d = (p - r.GetCenter()) / (r.Size / 2f * 1.16f);
+            if (d.LengthSquared() <= 1f) return true;
+        }
+        return false;
+    }
+
+    /// <summary>A smooth curve through the given points (Catmull-Rom spline), as many short steps.</summary>
+    private static Vector2[] Smooth(Vector2[] k)
+    {
+        var pts = new List<Vector2>();
+        for (int i = 0; i < k.Length - 1; i++)
+        {
+            Vector2 p0 = k[Math.Max(0, i - 1)], p1 = k[i], p2 = k[i + 1], p3 = k[Math.Min(k.Length - 1, i + 2)];
+            int n = Math.Max(4, (int)(p1.DistanceTo(p2) / 6f));
+            for (int j = 0; j < n; j++)
+            {
+                float t = (float)j / n, t2 = t * t, t3 = t2 * t;
+                pts.Add(0.5f * (2 * p1 + (p2 - p0) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (3 * p1 - p0 - 3 * p2 + p3) * t3));
+            }
+        }
+        pts.Add(k[^1]);
+        return pts.ToArray();
+    }
+
+    /// <summary>Draws a path as dashes (8 px on, 6 px off) with an arrow head at the end.</summary>
+    private void DashedPath(Vector2[] p, Color col, float s)
+    {
+        float dist = 0f, on = 8 * s, period = 14 * s;
+        for (int i = 0; i < p.Length - 1; i++)
+        {
+            float len = p[i].DistanceTo(p[i + 1]);
+            bool draw = dist % period < on;
+            dist += len;
+            if (!draw || Hidden(p[i]) || Hidden(p[i + 1])) continue;
+            DrawLine(p[i], p[i + 1], col, 2f * s, true);
+        }
+        Vector2 end = p[^1];
+        Vector2 dir = (end - p[Math.Max(0, p.Length - 4)]).Normalized();
+        Vector2 side = new(-dir.Y, dir.X);
+        DrawPolyline(new[] { end - dir * 12 * s + side * 7 * s, end, end - dir * 12 * s - side * 7 * s }, col, 2.2f * s, true);
     }
 
     private static Vector2 Bezier(Vector2 a, Vector2 c, Vector2 b, float t)
         => a.Lerp(c, t).Lerp(c.Lerp(b, t), t);
-
-    /// <summary>Quadratic curve drawn as dashes, with an arrow head at the end.
-    /// Dashes inside <paramref name="hide"/> are skipped.</summary>
-    private void DashedCurve(Vector2 a, Vector2 c, Vector2 b, Color col, float s, Rect2 hide)
-    {
-        const int n = 60;
-        for (int k = 0; k < n; k += 2)          // every other segment = dashes
-        {
-            Vector2 p = Bezier(a, c, b, (float)k / n), q = Bezier(a, c, b, (float)(k + 1) / n);
-            if (hide.HasPoint(p) || hide.HasPoint(q)) continue;
-            DrawLine(p, q, col, 2f * s, true);
-        }
-        Vector2 dir = (b - Bezier(a, c, b, 0.95f)).Normalized();
-        Vector2 side = new(-dir.Y, dir.X);
-        DrawPolyline(new[] { b - dir * 12 * s + side * 7 * s, b, b - dir * 12 * s - side * 7 * s }, col, 2.2f * s, true);
-    }
 }
