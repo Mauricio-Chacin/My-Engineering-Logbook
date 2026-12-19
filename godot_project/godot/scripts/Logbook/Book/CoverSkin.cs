@@ -126,8 +126,14 @@ public partial class CoverSkin : Node3D
             AddVertex(st, new Vector3(w / 2 + p.X, _top + Lift, p.Y), w, d);
         }
         _mesh.Mesh = st.Commit();
-        BuildStickers();
+        // Only move the stickers to their new spots (they keep their size in cm).
+        // Re-creating them on every resize step was slow (new materials and text).
+        foreach (var (node, spec, h) in _placed)
+            node.Position = ViewPoint(spec.U, spec.V, h);
     }
+
+    /// <summary>Sticker nodes on this skin, with their spec and height above the cover.</summary>
+    private readonly List<(Node3D node, StickerSpec spec, float height)> _placed = new();
 
     private static void AddVertex(SurfaceTool st, Vector3 v, float w, float d)
     {
@@ -144,6 +150,7 @@ public partial class CoverSkin : Node3D
     {
         if (!IsInsideTree()) return;
         foreach (Node c in _stickers.GetChildren()) { _stickers.RemoveChild(c); c.QueueFree(); }
+        _placed.Clear();
         int n = 0;
         foreach (StickerSpec s in _specs)
         {
@@ -159,10 +166,11 @@ public partial class CoverSkin : Node3D
                 Mesh = new PlaneMesh { Size = size },    // PlaneMesh lies flat, facing up
                 MaterialOverride = mat,
                 CastShadow = GeometryInstance3D.ShadowCastingSetting.Off,
-                Position = ViewPoint(s.U, s.V, 0.0002f + 0.00005f * n++),   // later stickers on top
+                Position = ViewPoint(s.U, s.V, 0.0002f + 0.00005f * n),   // later stickers on top
                 Rotation = new Vector3(0, -s.Rotation, 0),
             };
             _stickers.AddChild(quad);
+            _placed.Add((quad, s, 0.0002f + 0.00005f * n++));
             if (!string.IsNullOrEmpty(s.Text))
             {
                 // Hand-written text on the string tag, lying flat on the sticker.

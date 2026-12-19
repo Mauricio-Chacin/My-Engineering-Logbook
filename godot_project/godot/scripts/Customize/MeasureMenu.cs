@@ -29,11 +29,27 @@ public partial class MeasureMenu : CustomMenu
     private Drag _hoverHandle = Drag.None;
     private Button[] _presets;
 
-    public override Vector2 BookTopLeft(LogbookLook look) => new(-0.20f, -0.112f);   // low enough that the width ruler clears the title
+    public override Vector2 BookTopLeft(LogbookLook look) => new(-0.23f, -0.112f);   // far left: even the biggest book keeps clear of the protractor
+
+    /// <summary>Narrow window: frame the biggest possible book plus the two rulers,
+    /// so dragging the size never runs off the screen.</summary>
+    public override Rect2 FocusRect(LogbookLook look)
+    {
+        Vector2 tl = BookTopLeft(look);
+        return new Rect2(tl - new Vector2(0.12f, 0.05f), new Vector2(LogbookLook.MaxW / 100f + 0.165f, LogbookLook.MaxH / 100f + 0.07f));
+    }   // low enough that the width ruler clears the title
 
     public override void _Ready()
     {
         base._Ready();
+        // narrow window: protractor, presets and the Page area card slide in from the right
+        _drawer = AddDrawer(+1, "SIZE & CORNERS", () =>
+        {
+            Vector2 d = DialAt, q = SquareAt, c = CardAt;
+            var r = new Rect2(d - new Vector2(DialRadius + 70 * S, DialRadius + 30 * S), new Vector2(2 * DialRadius + 140 * S, DialRadius + 90 * S));
+            r = r.Merge(new Rect2(q - new Vector2(0, 24 * S), new Vector2(SquareSide + 70 * S, SquareSide + 30 * S)));
+            return r.Merge(new Rect2(c, new Vector2(205, 250) * S));
+        });
         _presets = new Button[LogbookLook.Presets.Length];
         for (int i = 0; i < _presets.Length; i++)
         {
@@ -58,9 +74,16 @@ public partial class MeasureMenu : CustomMenu
     }
 
     // ------------------------------------------------------------ layout (screen)
-    private Vector2 DialCenter => M(0.72f, 0.27f);
+    private int _drawer = -1;
+    // where the parts sit when shown. Narrow windows stack them in one slim
+    // column on the right (protractor, presets, card), so the drawer leaves
+    // as much room as possible for the book beside it.
+    private Vector2 DialAt => Narrow ? M(0.80f, 0.2f) : M(0.74f, 0.27f);
+    private Vector2 SquareAt => Narrow ? M(0.69f, 0.31f) : M(0.62f, 0.5f);
+    private Vector2 CardAt => Narrow ? M(0.74f, 0.55f) : M(0.8f, 0.47f);
+    private Vector2 DialCenter => DialAt + Shift(_drawer);
     private float DialRadius => 92 * S;
-    private Vector2 SquareCorner => M(0.6f, 0.5f);   // top-left corner of the set square
+    private Vector2 SquareCorner => SquareAt + Shift(_drawer);   // top-left corner of the set square
     private float SquareSide => 200 * S;
 
     protected override void Layout(float s)
@@ -345,7 +368,7 @@ public partial class MeasureMenu : CustomMenu
     /// <summary>"Page area" card: lines per page, line length, and the log view.</summary>
     private void DrawPageCard(float s)
     {
-        var r = new Rect2(M(0.8f, 0.47f), new Vector2(205, 250) * s);
+        var r = new Rect2(CardAt + Shift(_drawer), new Vector2(205, 250) * s);
         DrawSetTransform(r.GetCenter(), 0.02f, Vector2.One);
         var box = new Rect2(-r.Size / 2, r.Size);
         DrawRect(new Rect2(box.Position + new Vector2(4, 5) * s, box.Size), new Color(0, 0, 0, 0.3f));

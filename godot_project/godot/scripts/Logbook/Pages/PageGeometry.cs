@@ -29,6 +29,8 @@ public static class PageGeometry
     {
         Width = Mathf.Round((coverWcm - CoverOverhangW) * UnitsPerCmX);
         Height = Mathf.Round((coverHcm - CoverOverhangH) * UnitsPerCmY);
+        // Default font sizes grow / shrink with the page width (A5 = 1).
+        Model.TextStyle.SizeScale = Mathf.Clamp(Width / 700f, 0.8f, 1.25f);
     }
 
     /// <summary>Distance between two ruled lines. Text lines snap to this grid.</summary>
@@ -38,6 +40,12 @@ public static class PageGeometry
     /// <summary>Last ruled line: 140 units above the bottom edge (room for the symbols strip).</summary>
     public static float LastRuleY => FirstRuleY + Mathf.Floor((Height - 140f - FirstRuleY) / Rule) * Rule;
     public const float MarginX = 66f;        // red margin line
+
+    /// <summary>The first page of the logbook starts its text 2 lines lower:
+    /// the logbook's shelf tag hangs there (PageCanvas.DrawBookTag).</summary>
+    public const float TagRoom = 2 * Rule;
+    public static float TextTop(int page)
+        => page == Model.Notebook.FirstEntryPage && PageCanvas.BookTag.Name != "" ? FirstRuleY + TagRoom : FirstRuleY;
     public const float TextLeft = 80f;
     public static float TextRight => Width - 48f;
     public static float SymbolsY => Height - 110f;       // electronic-symbols strip

@@ -77,7 +77,7 @@ public static class TextLayout
     {
         var lines = new List<LaidLine>();
         int page = entry.FirstPage;
-        float y = PageGeometry.FirstRuleY;
+        float y = PageGeometry.TextTop(page);
 
         for (int p = 0; p < entry.Paragraphs.Count; p++)
         {

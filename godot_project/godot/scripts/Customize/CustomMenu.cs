@@ -25,10 +25,15 @@ public abstract partial class CustomMenu : Control
     protected LogbookLook Look => Hub.Editing;
     protected CoverPaint Paint => Hub.EditingPaint;
 
-    /// <summary>The cutting mat on screen.</summary>
-    protected Rect2 Mat => Hub.MatScreenRect();
+    /// <summary>The area the 2D parts are laid out in: the cutting mat on screen, or the
+    /// whole window when the window is narrow (split screen) and the view zooms in.</summary>
+    protected Rect2 Mat => Hub.UiFrame();
+    /// <summary>Narrow window: side panels are pull-out drawers.</summary>
+    protected bool Narrow => Hub.Narrow;
     /// <summary>UI scale: 1 when the mat is 690 px tall (a 720 p window).</summary>
-    protected float S => Mathf.Max(0.3f, Mathf.Min(Mat.Size.Y / 690f, Mat.Size.X / 1180f));
+    protected float S => Narrow
+        ? Mathf.Max(0.3f, Mathf.Min(Mat.Size.Y / 690f, Mat.Size.X / 900f))
+        : Mathf.Max(0.3f, Mathf.Min(Mat.Size.Y / 690f, Mat.Size.X / 1180f));
     /// <summary>Screen point at a fraction of the mat (0,0 top-left, 1,1 bottom-right).</summary>
     protected Vector2 M(float fx, float fy) => Mat.Position + new Vector2(fx, fy) * Mat.Size;
 
@@ -39,6 +44,9 @@ public abstract partial class CustomMenu : Control
     protected virtual bool HasSideSwitch => false;
     /// <summary>Where the COVER SIDE switch is centered (mat fractions).</summary>
     protected virtual Vector2 SideSwitchAt => new(0.85f, 0.42f);
+    /// <summary>The drawer the COVER SIDE switch belongs to in narrow windows (-1 = none).</summary>
+    protected virtual int SideSwitchDrawer => -1;
+    private Vector2 SideCenter => M(SideSwitchAt.X, SideSwitchAt.Y) + Shift(SideSwitchDrawer);
 
     private Control _title;
     private DoneSeal _seal;
@@ -48,6 +56,151 @@ public abstract partial class CustomMenu : Control
 
     /// <summary>Top-left corner of the closed book on the mat (x, z meters) in this menu.</summary>
     public abstract Vector2 BookTopLeft(LogbookLook look);
+
+    /// <summary>The part of the mat (x, z meters) a narrow window zooms in on:
+    /// the book plus a small border. Menus with things around the book add room.</summary>
+    public virtual Rect2 FocusRect(LogbookLook look)
+        => new Rect2(BookTopLeft(look), new Vector2(look.WidthCm, look.HeightCm) / 100f).Grow(0.012f);
+
+    // ---- Drawers: side panels that slide in from the window edge (narrow windows) ----
+
+    /// <summary>A side panel. In a wide window it is simply shown; in a narrow one it
+    /// hides behind the window edge with only a tab showing, and slides out when
+    /// the tab is clicked. Side: -1 = left edge, +1 = right edge.
+    /// Content = where the panel's parts are when fully out (screen rectangle).</summary>
+    protected class Drawer
+    {
+        public int Side;
+        public string Label;
+        public Func<Rect2> Content;
+        public Func<bool> Shown = () => true;
+        public float Open, Target;     // 0 = hidden, 1 = out
+    }
+
+    protected readonly System.Collections.Generic.List<Drawer> Drawers = new();
+    private DrawerTabs _tabs;
+
+    protected int AddDrawer(int side, string label, Func<Rect2> content, Func<bool> shown = null)
+    {
+        Drawers.Add(new Drawer { Side = side, Label = label, Content = content, Shown = shown ?? (() => true) });
+        return Drawers.Count - 1;
+    }
+
+    /// <summary>The panel behind a drawer's parts (its content plus a border).</summary>
+    private Rect2 PanelRect(Drawer d)
+    {
+        Rect2 r = d.Content().Grow(16 * S);
+        // stretch it to the window edge it slides from
+        if (d.Side < 0) r = new Rect2(Mat.Position.X, r.Position.Y, r.End.X - Mat.Position.X, r.Size.Y);
+        else r = new Rect2(r.Position.X, r.Position.Y, Mat.End.X - r.Position.X, r.Size.Y);
+        return r;
+    }
+
+    /// <summary>How far a drawer's parts are moved right now (zero in wide windows
+    /// and when the drawer is out). Add it to every position of the drawer's parts.</summary>
+    protected Vector2 Shift(int id)
+    {
+        if (!Narrow || id < 0 || id >= Drawers.Count) return Vector2.Zero;
+        Drawer d = Drawers[id];
+        Rect2 r = PanelRect(d);
+        float hidden = d.Side < 0 ? -(r.End.X - Mat.Position.X) : Mat.End.X - r.Position.X;
+        return new Vector2(hidden * (1f - d.Open), 0);
+    }
+
+    /// <summary>The part of the window that no drawer covers (narrow windows).
+    /// The book is framed inside it, so an open drawer pushes the book aside
+    /// instead of covering it. In wide windows it is the whole mat.</summary>
+    public Rect2 FreeRect()
+    {
+        Rect2 m = Mat;
+        float left = 0, right = 0, tab = 40 * S;      // keep the drawer's tab clear too
+        if (Narrow)
+            foreach (Drawer d in Drawers)
+            {
+                if (!d.Shown() || d.Open <= 0f) continue;
+                Rect2 r = PanelRect(d);
+                if (d.Side < 0) left = Mathf.Max(left, (r.End.X + tab - m.Position.X) * d.Open);
+                else right = Mathf.Max(right, (m.End.X - r.Position.X + tab) * d.Open);
+            }
+        return new Rect2(m.Position.X + left, m.Position.Y, m.Size.X - left - right, m.Size.Y);
+    }
+
+    /// <summary>Is the drawer out (or the window wide, where everything shows)?</summary>
+    protected bool DrawerOut(int id) => !Narrow || (id >= 0 && id < Drawers.Count && Drawers[id].Open > 0.98f);
+
+    /// <summary>Slides a drawer in (open = false) or out; only one is out at a time.</summary>
+    protected void SetDrawer(int id, bool open)
+    {
+        for (int i = 0; i < Drawers.Count; i++) Drawers[i].Target = i == id && open ? 1f : 0f;
+    }
+
+    /// <summary>Demo / screenshots: slide drawer i out (or all in with -1).</summary>
+    public void DemoDrawer(int i) { SetDrawer(i, i >= 0); }
+
+    private Rect2 TabRect(Drawer d)
+    {
+        Rect2 panel = PanelRect(d);
+        int i = Drawers.IndexOf(d);
+        Vector2 shift = Shift(i);
+        float w = 36 * S, h = Mathf.Max(120, d.Label.Length * 13 + 50) * S;
+        float y = Mat.Position.Y + Mat.Size.Y * 0.3f + Drawers.FindAll(x => x.Side == d.Side && Drawers.IndexOf(x) < i).Count * (h + 16 * S);
+        float x = d.Side < 0 ? panel.End.X + shift.X : panel.Position.X + shift.X - w;
+        return new Rect2(x, y, w, h);
+    }
+
+    /// <summary>The tabs live on their own layer on top, so a click on a tab (or,
+    /// with a drawer out, anywhere outside it, which slides it back) never
+    /// reaches the menu below.</summary>
+    private partial class DrawerTabs : Control
+    {
+        public CustomMenu Menu;
+
+        public override bool _HasPoint(Vector2 p)
+        {
+            if (!Menu.Narrow) return false;
+            foreach (Drawer d in Menu.Drawers)
+            {
+                if (!d.Shown()) continue;
+                if (Menu.TabRect(d).HasPoint(p)) return true;
+                if (d.Target > 0.5f && !Menu.PanelRect(d).HasPoint(p)) return true;   // click outside: close
+            }
+            return false;
+        }
+
+        public override void _GuiInput(InputEvent ev)
+        {
+            if (ev is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) return;
+            for (int i = 0; i < Menu.Drawers.Count; i++)
+            {
+                Drawer d = Menu.Drawers[i];
+                if (d.Shown() && Menu.TabRect(d).HasPoint(mb.Position)) { Menu.SetDrawer(i, d.Target < 0.5f); AcceptEvent(); return; }
+            }
+            Menu.SetDrawer(-1, false);           // clicked outside the open drawer
+            AcceptEvent();
+        }
+
+        public override void _Draw()
+        {
+            if (!Menu.Narrow) return;
+            float s = Menu.S;
+            foreach (Drawer d in Menu.Drawers)
+            {
+                if (!d.Shown()) continue;
+                Rect2 t = Menu.TabRect(d);
+                var box = new StyleBoxFlat { BgColor = PaperStyle.Coral, BorderColor = PaperStyle.Ink, ShadowColor = new Color(0, 0, 0, 0.3f), ShadowOffset = new Vector2(3, 3) * s, ShadowSize = 1 };
+                box.SetBorderWidthAll((int)Mathf.Max(1, 2 * s));
+                if (d.Side < 0) { box.CornerRadiusTopRight = box.CornerRadiusBottomRight = (int)(10 * s); }
+                else { box.CornerRadiusTopLeft = box.CornerRadiusBottomLeft = (int)(10 * s); }
+                DrawStyleBox(box, t);
+                // label written along the tab, with an arrow showing which way it slides
+                bool open = d.Target > 0.5f;
+                string arrow = (d.Side < 0) == open ? "‹" : "›";
+                DrawSetTransform(t.GetCenter(), d.Side < 0 ? Mathf.Pi / 2 : -Mathf.Pi / 2, Vector2.One);
+                DrawString(PaperStyle.Jost, new Vector2(-t.Size.Y / 2, 5 * s), $"{arrow}  {d.Label}", HorizontalAlignment.Center, t.Size.Y, (int)(14 * s), CustomizeUi.Chalk);
+                DrawSetTransform(Vector2.Zero, 0, Vector2.One);
+            }
+        }
+    }
 
     /// <summary>Called by the hub each time the menu opens.</summary>
     public virtual void Begin() => QueueRedraw();
@@ -85,11 +238,22 @@ public abstract partial class CustomMenu : Control
         AddChild(_seal);
     }
 
+    public override void _EnterTree()
+    {
+        // drawer tabs: added once, kept as the top-most child (see DrawerTabs)
+        if (_tabs != null) return;
+        _tabs = new DrawerTabs { Menu = this };
+        _tabs.SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
+        CallDeferred(Node.MethodName.AddChild, _tabs);
+    }
+
     public void FireDone() => Done?.Invoke();
 
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
+        foreach (Drawer d in Drawers) d.Open = Mathf.MoveToward(d.Open, Narrow ? d.Target : 0f, (float)delta * 6f);
+        if (_tabs != null) { MoveChild(_tabs, -1); _tabs.QueueRedraw(); }
         float s = S;
         _title.Scale = Vector2.One * s;
         _title.Position = M(0.015f, 0.025f);
@@ -116,7 +280,21 @@ public abstract partial class CustomMenu : Control
     /// Menus call it first in their _Draw.</summary>
     protected void DrawCommon(float s)
     {
-        CustomizeUi.DrawSteps(this, Step, s, new Vector2(Mat.End.X - 30 * s, Mat.Position.Y + 34 * s));
+        // narrow window: the panel behind each drawer that is (partly) out
+        if (Narrow)
+            for (int i = 0; i < Drawers.Count; i++)
+            {
+                if (Drawers[i].Open <= 0.001f || !Drawers[i].Shown()) continue;
+                Rect2 r = PanelRect(Drawers[i]);
+                r.Position += Shift(i);
+                var bg = new StyleBoxFlat { BgColor = new Color("2F4A3C"), BorderColor = PaperStyle.Ink, ShadowColor = new Color(0, 0, 0, 0.35f), ShadowOffset = new Vector2(0, 4) * s, ShadowSize = 8 };
+                bg.SetBorderWidthAll((int)Mathf.Max(1, 2 * s));
+                bg.SetCornerRadiusAll((int)(12 * s));
+                DrawStyleBox(bg, r);
+            }
+        // the 1-2-3-4 steps need room: only in wide windows
+        if (!Narrow)
+            CustomizeUi.DrawSteps(this, Step, s, new Vector2(Mat.End.X - 30 * s, Mat.Position.Y + 34 * s));
         Font f = PaperStyle.Jost;
         DrawString(f, _undo.Position + new Vector2(0, 58 * s), "CTRL+Z", HorizontalAlignment.Center, 48 * s, (int)(10 * s), CustomizeUi.Chalk);
         DrawString(f, _redo.Position + new Vector2(0, 58 * s), "CTRL+Y", HorizontalAlignment.Center, 48 * s, (int)(10 * s), CustomizeUi.Chalk);
@@ -126,13 +304,13 @@ public abstract partial class CustomMenu : Control
     // ---- COVER SIDE switch (FRONT | BACK) -----------------------------------------
     private Rect2 SideRect(int i, float s)
     {
-        Vector2 c = M(SideSwitchAt.X, SideSwitchAt.Y);
+        Vector2 c = SideCenter;
         return new Rect2(c + new Vector2(-92 + i * 92, -18) * s, new Vector2(92, 36) * s);
     }
 
     private void DrawSideSwitch(float s)
     {
-        Vector2 c = M(SideSwitchAt.X, SideSwitchAt.Y);
+        Vector2 c = SideCenter;
         DrawString(PaperStyle.Jost, c + new Vector2(-92, -30) * s, "COVER SIDE", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
         var track = new StyleBoxFlat { BgColor = new Color("F3E9D6"), BorderColor = PaperStyle.Ink, ShadowColor = new Color(0, 0, 0, 0.3f), ShadowOffset = new Vector2(3, 4) * s, ShadowSize = 1 };
         track.SetBorderWidthAll((int)Mathf.Max(1, 2 * s));

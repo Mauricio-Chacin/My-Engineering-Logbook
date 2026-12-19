@@ -26,7 +26,7 @@ public partial class PaintMenu : CustomMenu
     protected override string Title => "PAINT";
     protected override int Step => 2;
     protected override bool HasSideSwitch => true;
-    protected override Vector2 SideSwitchAt => new(0.865f, 0.2f);
+    protected override Vector2 SideSwitchAt => Narrow ? new(0.85f, 0.2f) : new(0.865f, 0.2f);
 
     private enum PaintTool { Brush, Bucket, Eraser }
 
@@ -56,6 +56,18 @@ public partial class PaintMenu : CustomMenu
     public override void _Ready()
     {
         base._Ready();
+        // narrow window: the palette slides in from the left, tools + side from the right
+        _palDrawer = AddDrawer(-1, "PALETTE", () =>
+        {
+            Vector2 c = PaletteAt;
+            return new Rect2(c - new Vector2(170, 225) * S, new Vector2(340, 450) * S);
+        });
+        _toolDrawer = AddDrawer(+1, "TOOLS & SIDE", () =>
+        {
+            Vector2 a = M(SideSwitchAt.X, SideSwitchAt.Y);
+            Rect2 cards = new(TrayAt, new Vector2(220, 94 + 2 * 104) * S);
+            return cards.Merge(new Rect2(a - new Vector2(100, 40) * S, new Vector2(200, 90) * S));
+        });
         // Custom color: a color wheel in a small popup.
         _picker = new ColorPicker { PickerShape = ColorPicker.PickerShapeType.HsvWheel, EditAlpha = false, Color = _custom };
         _picker.ColorChanged += c => { _custom = c; _color = c; _picked = -1; UpdateCursor(); };
@@ -85,7 +97,11 @@ public partial class PaintMenu : CustomMenu
     }
 
     // ----------------------------------------------------------- screen layout
-    private Vector2 PaletteCenter => M(0.16f, 0.5f);
+    private int _palDrawer = -1, _toolDrawer = -1;
+    protected override int SideSwitchDrawer => _toolDrawer;
+    private Vector2 PaletteAt => M(0.16f, 0.5f);
+    private Vector2 PaletteCenter => PaletteAt + Shift(_palDrawer);
+    private Vector2 TrayAt => Narrow ? M(0.76f, 0.33f) : M(0.775f, 0.33f);
     private const float PaletteTilt = -0.2f;                  // radians: the palette is turned a bit
     private const float PaletteScale = 0.8f;                  // palette drawing scale (fits on the mat)
 
@@ -101,7 +117,7 @@ public partial class PaintMenu : CustomMenu
     private Vector2 WheelPos => Pal(new Vector2(-10, 40));
     private static readonly Vector2 ThumbHole = new(-92, -62);   // palette space
     /// <summary>The 3 tool cards, stacked on the right side of the mat.</summary>
-    private Rect2 TrayCard(int i) => new(M(0.775f, 0.33f) + new Vector2(0, i * 104) * S, new Vector2(220, 94) * S);
+    private Rect2 TrayCard(int i) => new(TrayAt + Shift(_toolDrawer) + new Vector2(0, i * 104) * S, new Vector2(220, 94) * S);
     private Vector2 SizeDot(int i) => TrayCard(0).Position + new Vector2(70 + i * 50, 58) * S;
     private Rect2 WholeToggle => new(TrayCard(1).Position + new Vector2(82, 44) * S, new Vector2(128, 28) * S);
 
@@ -133,7 +149,13 @@ public partial class PaintMenu : CustomMenu
     private bool ClickUi(Vector2 p)
     {
         for (int i = 0; i < Paints.Length; i++)
-            if (p.DistanceTo(BlobPos(i)) < 22 * S) { _picked = i; _color = new Color(Paints[i]); if (_tool == PaintTool.Eraser) _tool = PaintTool.Brush; return true; }
+            if (p.DistanceTo(BlobPos(i)) < 22 * S)
+            {
+                _picked = i; _color = new Color(Paints[i]);
+                if (_tool == PaintTool.Eraser) _tool = PaintTool.Brush;
+                SetDrawer(-1, false);          // narrow window: palette slides away, ready to paint
+                return true;
+            }
         if (p.DistanceTo(WheelPos) < 28 * S)
         {
             _pickerPopup.Popup(new Rect2I((Vector2I)(WheelPos + new Vector2(60, -150) * S), new Vector2I(300, 420)));

@@ -24,6 +24,8 @@ public partial class PaperButton : Node3D
     [Export] public string Id = "log";
     [Export] public string Title = "Log";
     [Export] public Texture2D PaperTexture;
+    [Export] public int TitleSize = 96;
+    [Export] public float BaseScale = 1f;        // full size (the bookshelf button is seen from further away)          // font size of the title (long titles use less)
     [Export] public float BobHeight = 0.012f;   // meters
     [Export] public float BobSpeed = 1.6f;      // radians per second
 
@@ -35,6 +37,7 @@ public partial class PaperButton : Node3D
     {
         _body = GetNode<Node3D>("Body");
         GetNode<Label3D>("Body/Title").Text = Title;
+        GetNode<Label3D>("Body/Title").FontSize = TitleSize;
         if (PaperTexture != null)
             GetNode<Sprite3D>("Body/Paper").Texture = PaperTexture;
 
@@ -59,11 +62,11 @@ public partial class PaperButton : Node3D
     /// <summary>Pop the button in (used when the desk view is reached).</summary>
     public void Appear(float delay)
     {
-        Scale = Vector3.One * 0.01f;
+        Scale = Vector3.One * 0.01f * BaseScale;
         Visible = true;
-        GetNode<Area3D>("Body/Hitbox").InputRayPickable = true;
+        GetNode<Area3D>("Body/Hitbox").InputRayPickable = Enabled;
         Tween t = CreateTween();
-        t.TweenProperty(this, "scale", Vector3.One, 0.45f)
+        t.TweenProperty(this, "scale", Vector3.One * BaseScale, 0.45f)
          .SetDelay(delay).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
     }
 
@@ -76,11 +79,39 @@ public partial class PaperButton : Node3D
         t.TweenCallback(Callable.From(Hide));
     }
 
+    /// <summary>False = greyed out and not clickable, with a small note under
+    /// it (Log and Custom need a logbook from the shelf first).</summary>
+    public bool Enabled { get; private set; } = true;
+
+    public void SetEnabled(bool on, string note = "needs a logbook")
+    {
+        Enabled = on;
+        Color tint = on ? Colors.White : new Color(0.62f, 0.62f, 0.62f, 0.85f);
+        GetNode<Sprite3D>("Body/Paper").Modulate = tint;
+        var title = GetNode<Label3D>("Body/Title");
+        title.Modulate = on ? new Color(0.663f, 0.227f, 0.22f) : new Color(0.45f, 0.42f, 0.42f);
+        GetNode<Area3D>("Body/Hitbox").InputRayPickable = on && Visible;
+        if (_note == null)
+        {
+            _note = new Label3D
+            {
+                PixelSize = 0.0003f, FontSize = 44, OutlineSize = 0, RenderPriority = 2,
+                Modulate = new Color("29282A"), Position = new Vector3(0, -0.095f, 0.004f),
+                Font = GD.Load<FontFile>("res://assets/fonts/Jost-Variable.ttf"),
+            };
+            GetNode<Node3D>("Body").AddChild(_note);
+        }
+        _note.Text = note;
+        _note.Visible = !on;
+    }
+    private Label3D _note;
+
     private void SetHover(bool on)
     {
+        if (!Enabled) return;
         _hoverTween?.Kill();                    // stop a running hover animation
         _hoverTween = CreateTween();
-        _hoverTween.TweenProperty(this, "scale", Vector3.One * (on ? 1.12f : 1f), 0.15f);
+        _hoverTween.TweenProperty(this, "scale", Vector3.One * BaseScale * (on ? 1.12f : 1f), 0.15f);
     }
 
     private void OnHitboxInput(Node camera, InputEvent ev, Vector3 pos, Vector3 normal, long shapeIdx)

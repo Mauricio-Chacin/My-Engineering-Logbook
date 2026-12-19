@@ -120,6 +120,19 @@ public partial class BookRig : Node3D
     /// </summary>
     public void SetPageSize(float width, float depth)
     {
+        SetPageMeshes(width, depth);
+        var units = (Vector2I)PageGeometry.Size;
+        _leftVp.Size2DOverride = _rightVp.Size2DOverride = units;
+        LeftCanvas.Size = RightCanvas.Size = PageGeometry.Size;
+        InvalidatePages();
+    }
+
+    /// <summary>Only resizes the 6 page quads (cheap). Used live while the size
+    /// rulers are dragged in Customize, where the closed book hides the page
+    /// pictures; <see cref="SetPageSize"/> later also resizes the pictures.</summary>
+    public void SetPageMeshes(float width, float depth)
+    {
+        if (Mathf.IsEqualApprox(width, PageW) && Mathf.IsEqualApprox(depth, PageD) && _leftPage.Mesh != null) return;
         PageW = width;
         PageD = depth;
         float leftX0 = -Gutter - PageW, rightX0 = Gutter;
@@ -129,10 +142,6 @@ public partial class BookRig : Node3D
         _rightCard.Mesh = QuadMesh(rightX0, Top + 0.0007f, true);
         _sheetFront.Mesh = QuadMesh(rightX0, 0, true);
         _sheetBack.Mesh = QuadMesh(rightX0, 0, false);
-        var units = (Vector2I)PageGeometry.Size;
-        _leftVp.Size2DOverride = _rightVp.Size2DOverride = units;
-        LeftCanvas.Size = RightCanvas.Size = PageGeometry.Size;
-        InvalidatePages();
     }
 
     // ---- Opening -----------------------------------------------------------

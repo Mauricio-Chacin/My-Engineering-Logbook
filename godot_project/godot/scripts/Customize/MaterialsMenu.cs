@@ -32,6 +32,13 @@ public partial class MaterialsMenu : CustomMenu
     public override void _Ready()
     {
         base._Ready();
+        // narrow window: the panel slides in from the left, the cover side from the right
+        _panelDrawer = AddDrawer(-1, "PAPER & COVER", () => PanelAt);
+        _sideDrawer = AddDrawer(+1, "COVER SIDE", () =>
+        {
+            Vector2 a = M(SideSwitchAt.X, SideSwitchAt.Y);
+            return new Rect2(a - new Vector2(100, 40) * S, new Vector2(200, 100) * S);
+        }, () => _cover);
         _paperBtn = CustomizeUi.Chip("PAPER", () => SetMode(false));
         _coverBtn = CustomizeUi.Chip("COVER", () => SetMode(true));
         _paperBtn.ToggleMode = _coverBtn.ToggleMode = true;
@@ -60,6 +67,7 @@ public partial class MaterialsMenu : CustomMenu
     {
         base.End();
         PaperPattern.Kind = Hub.Look.Paper;   // the log uses the saved paper
+        Hub.Book.Visible = true;              // paper mode hid the 3D book: show it again
     }
 
     public override void Restored() => Refresh();
@@ -97,8 +105,18 @@ public partial class MaterialsMenu : CustomMenu
         QueueRedraw();
     }
 
+    /// <summary>Clicks on the COVER SIDE switch (cover mode) flip the book.</summary>
+    public override void _GuiInput(InputEvent ev)
+    {
+        if (ev is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb)
+            ClickSideSwitch(mb.Position);
+    }
+
     // ------------------------------------------------------------------ layout
-    private Rect2 Panel => new(M(0.015f, 0.15f), new Vector2(330, 500) * S);
+    private int _panelDrawer = -1, _sideDrawer = -1;
+    protected override int SideSwitchDrawer => _sideDrawer;
+    private Rect2 PanelAt => new(M(0.015f, 0.15f), new Vector2(330, 500) * S);
+    private Rect2 Panel => new(PanelAt.Position + Shift(_panelDrawer), PanelAt.Size);
 
     protected override void Layout(float s)
     {
@@ -170,8 +188,11 @@ public partial class MaterialsMenu : CustomMenu
     {
         // two pages side by side, as big as fits between the panel and the right column
         float h = Mat.Size.Y * 0.6f, w = h * PageGeometry.Width / PageGeometry.Height;
-        if (w > Mat.Size.X * 0.25f) { w = Mat.Size.X * 0.25f; h = w * PageGeometry.Height / PageGeometry.Width; }
-        var center = M(0.57f, 0.47f);
+        // narrow window: the pages fill the part of the window no drawer covers
+        Rect2 free = FreeRect();
+        float maxW = Narrow ? free.Size.X * 0.42f : Mat.Size.X * 0.25f;
+        if (w > maxW) { w = maxW; h = w * PageGeometry.Height / PageGeometry.Width; }
+        var center = Narrow ? new Vector2(free.GetCenter().X, M(0.5f, 0.5f).Y) : M(0.57f, 0.47f);
         var cover = new Rect2(center - new Vector2(w + 14 * s, h / 2 + 10 * s), new Vector2(2 * w + 28 * s, h + 20 * s));
         var cb = new StyleBoxFlat { BgColor = new Color(Look.FrontColor), BorderColor = PaperStyle.Ink, ShadowColor = new Color(0, 0, 0, 0.3f), ShadowOffset = new Vector2(6, 8) * s, ShadowSize = 1 };
         cb.SetBorderWidthAll((int)(2 * s));

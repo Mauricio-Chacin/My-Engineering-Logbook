@@ -19,6 +19,7 @@
 [ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_settings.svg" id="e17"]
 [ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_log.svg" id="e18"]
 [ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_custom.svg" id="e19"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_bookshelf.svg" id="e40"]
 [ext_resource type="FontFile" path="res://assets/fonts/AbrilFatface-Regular.ttf" id="e20"]
 [ext_resource type="FontFile" path="res://assets/fonts/Fraunces-Variable.ttf" id="e21"]
 [ext_resource type="FontFile" path="res://assets/fonts/Jost-Variable.ttf" id="e22"]
@@ -352,6 +353,14 @@ transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0.42
 Id = "custom"
 Title = "Custom"
 PaperTexture = ExtResource("e19")
+
+[node name="Bookshelf" parent="Menu" instance=ExtResource("e2")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 1.52, 1.0, 0.25)
+Id = "bookshelf"
+Title = "The Bookshelf"
+TitleSize = 80
+BaseScale = 1.25
+PaperTexture = ExtResource("e40")
 
 [node name="PostcardPaper" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, 0)

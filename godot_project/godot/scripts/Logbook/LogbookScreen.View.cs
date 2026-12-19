@@ -93,12 +93,22 @@ public partial class LogbookScreen
         }
         else if (_view.Single)
         {
+            // Make the framing leave exactly enough room above the page for the
+            // (wrapped) toolbar, so it never goes out of the window.
+            float metersPerUnit = BookRig.PageWidth / PageGeometry.Width;
+            float room = Mathf.Max(0.012f, (_toolbar.Size.Y - 100f) * metersPerUnit + 0.006f);
+            if (Mathf.Abs(room - BookView.ToolbarRoom) > 0.001f)
+            {
+                BookView.ToolbarRoom = room;
+                ApplyView(animate: false);           // re-frames, then calls PlaceOverlay again
+                return;
+            }
             // Toolbar above the page: its bottom edge just overlaps the page top.
             Vector2 pageTop = _view.BaseToScreen(new Vector2(shown.Position.X, -BookRig.PageDepth / 2), vp);
             _toolbar.Position = pageTop + new Vector2(-14, 100 - _toolbar.Size.Y) * scale;
         }
         else
-            _toolbar.Position = a + new Vector2(-14, 4) * scale;
+            _toolbar.Position = a + new Vector2(-14, 100 - (_toolbar.Size.Y - 14)) * scale;   // tape bottom stays at the same line; a bigger tape grows upward
 
         // Sharp text: page textures as big as the page is on screen, in real window pixels.
         float ppm = _view.BasePixelsPerMeter(Aspect, vp.Y) * _view.Zoom;

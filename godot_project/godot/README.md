@@ -185,3 +185,15 @@ to `recordings/`).
 - Pointers are built from SVG in `scripts/Customize/Cursors.cs` (hand, paintbrush, and the triangle used by the Log).
 - Saved in `user://logbook/look.json` plus `cover_front.png` / `cover_back.png` (the paint). Built-in stickers are drawn by `tools/gen_stickers.py`.
 - Test drive: `godot -- --demo --custom`.
+
+## The bookshelf (Phase 3.1)
+
+- **Turning the chair:** at the desk press **D** to swivel 90° to the bookshelf, **A** (or Esc) turns back. Clickable hints show the keys too.
+- **The Bookshelf** paper button (on the shelf) opens the shelf: the camera backs up, drops to the bottom board and rises to your row.
+- **Many logbooks:** each logbook has its own folder `user://logbooks/001`, `002`, ... (look, cover paint, pages). The list, collections and favourites live in `user://library.json` (`scripts/Shelf/Library.cs`). An old single logbook (`user://logbook`) is moved onto the shelf as "My first logbook" the first time.
+- **First launch:** the shelf is empty, Log and Custom are greyed out ("needs a logbook") and a sticky note says to press D.
+- **New logbook:** click the **+** slot, fill the tag (name required, max 40 characters; collection optional, can create a new one with a colour dot), CONFIRM TAG. Customize opens for the new book; when you are done it stands on the shelf to the right of the last one. Its tag hangs at the top of its first page.
+- **Shelf:** 12 books per row, up to 5 rows (60 logbooks); up/down buttons or the mouse wheel change rows. Hover a spine: gold glow, tag with name, collection and Tag No., and a star to favourite it. Double-click: that logbook goes to the desk.
+- **Library card** (bottom, MENU tab hides it): search as you type, sort NEW TO OLD / OLD TO NEW / FAVORITES, filter by collection.
+- Code: `scripts/Shelf/` (BookshelfScreen = 3D books and camera, ShelfOverlay = 2D parts, TagPopup, LibraryCard, CollectionDropdown, DeskHints).
+- Test run: `godot -- --bench --shelf --empty` walks through it all and saves screenshots to /tmp/cs_sh*.png.

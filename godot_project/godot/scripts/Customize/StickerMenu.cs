@@ -45,6 +45,13 @@ public partial class StickerMenu : CustomMenu
     public override void _Ready()
     {
         base._Ready();
+        // narrow window: the pack slides in from the left, side + size from the right
+        _packDrawer = AddDrawer(-1, "STICKERS", () => PackAt.Grow(0).Merge(new Rect2(PackAt.Position, PackAt.Size + new Vector2(50 * S, 0))));
+        _sideDrawer = AddDrawer(+1, "SIDE & SIZE", () =>
+        {
+            Vector2 a = M(SideSwitchAt.X, SideSwitchAt.Y), b = M(0.85f, 0.62f);
+            return new Rect2(a - new Vector2(100, 40) * S, new Vector2(200 * S, b.Y - a.Y + 120 * S));
+        });
         _prev = CustomizeUi.Chip("  <  ", () => TurnPage(-1));
         _next = CustomizeUi.Chip("  >  ", () => TurnPage(+1));
         AddChild(_prev);
@@ -119,7 +126,10 @@ public partial class StickerMenu : CustomMenu
 
     // ----------------------------------------------------------- screen layout
     // The pack sits on the left of the mat (its tabs stick out on its right edge).
-    private Rect2 Pack => new(M(0.015f, 0.15f), new Vector2(300, 530) * S);
+    private int _packDrawer = -1, _sideDrawer = -1;
+    protected override int SideSwitchDrawer => _sideDrawer;
+    private Rect2 PackAt => new(M(0.015f, 0.15f), new Vector2(300, 530) * S);
+    private Rect2 Pack => new(PackAt.Position + Shift(_packDrawer), PackAt.Size);
     private Rect2 PageArea => new(Pack.Position + new Vector2(16, 90) * S, new Vector2(Pack.Size.X - 32 * S, 350 * S));
     private Rect2 TabRect(int i) => new(new Vector2(Pack.End.X - 4 * S, Pack.Position.Y + (120 + i * 96) * S), new Vector2(40, 88) * S);
 
@@ -138,7 +148,7 @@ public partial class StickerMenu : CustomMenu
         _prev.Disabled = _page == 0;
         _next.Disabled = _page >= Pages - 1;
         // STICKER SIZE  [−] [+]  under the COVER SIDE switch
-        Vector2 c = M(0.85f, 0.62f);
+        Vector2 c = M(0.85f, 0.62f) + Shift(_sideDrawer);
         _smaller.Scale = _bigger.Scale = Vector2.One * s;
         _smaller.Position = c + new Vector2(-92, -2) * s;
         _bigger.Position = c + new Vector2(92 - _bigger.Size.X, -2) * s;
@@ -194,6 +204,7 @@ public partial class StickerMenu : CustomMenu
             if (idx >= items.Count || !Cell(k).HasPoint(p)) continue;
             if (items[idx] == UploadSlot) { _upload.PopupCentered(new Vector2I(800, 500)); return; }
             _dragId = items[idx];             // start dragging a new sticker
+            SetDrawer(-1, false);              // narrow window: the pack slides away so you can drop it
             return;
         }
         // A sticker already on the cover? (topmost first)
@@ -383,7 +394,7 @@ public partial class StickerMenu : CustomMenu
     /// dashed ring around the selected sticker.</summary>
     private void DrawSizeControl(float s)
     {
-        Vector2 c = M(0.85f, 0.62f);
+        Vector2 c = M(0.85f, 0.62f) + Shift(_sideDrawer);
         DrawString(PaperStyle.Jost, c + new Vector2(-92, -12) * s, "STICKER SIZE", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
         string value = _selected != null ? $"{_selected.SizeCm:0.0} cm" : "pick one";
         DrawString(PaperStyle.Jost, c + new Vector2(-50, 26) * s, value, HorizontalAlignment.Center, 100 * s, (int)(15 * s), CustomizeUi.Chalk);

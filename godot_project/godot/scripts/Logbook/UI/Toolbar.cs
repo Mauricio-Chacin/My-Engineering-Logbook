@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Godot;
 using MyEngineeringLogbook.Logbook.Export;
 using MyEngineeringLogbook.Logbook.Model;
+using MyEngineeringLogbook.Logbook.Pages;
 using MyEngineeringLogbook.Logbook.Text;
 using MyEngineeringLogbook.Logbook.Tools;
 
@@ -45,6 +46,9 @@ public partial class Toolbar : Control
 
     private static readonly string[] Palette =
         { "#29282A", "#A93A38", "#CE6B59", "#D97688", "#2F7690", "#3C89A4", "#3A5849", "#9CA372", "#A68577", "#F3D46B" };
+
+    /// <summary>Another logbook was opened: the buttons now act on its session.</summary>
+    public void SetSession(LogbookSession session) => _s = session;
 
     public void Setup(LogbookSession session, AppSettings settings)
     {
@@ -190,7 +194,8 @@ public partial class Toolbar : Control
                 () => _s.Items.Current == Tool.Sticker && _s.Items.StickerId == id);
             if (Image.LoadFromFile(StickerLibrary.PathOf(id)) is { } img)
             {
-                img.Resize(36, 36, Image.Interpolation.Bilinear);
+                img.Resize(72, 72, Image.Interpolation.Lanczos);
+                img.GenerateMipmaps();                 // smooth when the toolbar is scaled
                 b.Icon = ImageTexture.CreateFromImage(img);
             }
         }
@@ -239,42 +244,58 @@ public partial class Toolbar : Control
     /// units: the page (or spread) width, which follows the logbook size.</summary>
     public void SetCompact(bool compact, float widthUnits)
     {
-        if (_compact == compact && Mathf.IsEqualApprox(_width, widthUnits)) return;
+        if (_compact == compact && Mathf.IsEqualApprox(_width, widthUnits) && Mathf.IsEqualApprox(_grow, Grow)) return;
         _compact = compact;
         _width = widthUnits;
-        // Two pages: one row that never wraps (it is shrunk to fit instead, see FitTape).
-        // One page: the chips wrap onto more rows, and the toolbar sits above the page.
-        _row.Size = new Vector2(compact ? _width - 40 : 4000, 0);
+        _grow = Grow;
         FitTape();
     }
 
     private bool _compact;
+    private float _grow = 1f;
+    private const float SealRoom = 120f;          // the DONE seal sits on the end of the tape
     private float RowRoom => _width - 70;   // space for the chips on the tape (two pages)
+
+    /// <summary>Bigger logbooks get bigger chips (the toolbar uses the extra room):
+    /// up to 25 % bigger, so the tape still ends above the first ruled line.</summary>
+    private static float Grow => Mathf.Clamp(PageGeometry.Width / 700f, 1f, 1.25f);
+
+    /// <summary>Changes the row width only when it differs (a resize calls FitTape again).</summary>
+    private void SetRowWidth(float w)
+    {
+        if (!Mathf.IsEqualApprox(_row.Size.X, w)) _row.Size = new Vector2(w, 0);
+    }
 
     public void SetZoomed(bool zoomed) => _zoom.SetPressedNoSignal(zoomed);
 
     private void FitTape()
     {
+        float grow = _grow;
         if (!_compact)
         {
-            // Measure the single row and shrink it if it is longer than the tape.
+            // Two pages: one row that never wraps. Measure it, then grow it (big
+            // books) or shrink it (if it is longer than the tape).
+            SetRowWidth(4000);
             float used = 0;
             foreach (Node n in _row.GetChildren())
                 if (n is Control c && c.Visible) used = Mathf.Max(used, c.Position.X + c.Size.X);
-            float k = used > RowRoom ? RowRoom / used : 1f;
+            float k = Mathf.Min(grow, (RowRoom - SealRoom * 0.4f) / Mathf.Max(1f, used));
             _row.Scale = Vector2.One * k;
-            _row.Position = new Vector2(26, 20 + (1 - k) * 28);          // keep it centered on the tape
-            _tape.Size = new Vector2(_width, 96);
+            _row.Position = new Vector2(26, 20);
+            _tape.Size = new Vector2(_width, 56 * k + 40);
             _done.Position = new Vector2(_width - 30, -18);
-            Size = new Vector2(_width + 80, 110);
+            Size = new Vector2(_width + 80, 56 * k + 54);
             return;
         }
-        _row.Scale = Vector2.One;
+        // One page: the chips wrap onto more rows. The DONE seal moves INSIDE the
+        // tape's end (it used to stick out past the page, out of the window).
+        _row.Scale = Vector2.One * grow;
+        SetRowWidth((_width - 40 - SealRoom) / grow);
         _row.Position = new Vector2(26, 20);
-        float h = Mathf.Max(56, _row.Size.Y);
+        float h = Mathf.Max(56, _row.Size.Y) * grow;
         _tape.Size = new Vector2(_width, h + 40);
-        _done.Position = new Vector2(_width - 30, -18);
-        Size = new Vector2(_width + 80, h + 54);
+        _done.Position = new Vector2(_width - SealRoom - 4, -14);
+        Size = new Vector2(_width, h + 54);
     }
 
     /// <summary>Selects a sticker by id (after importing a new one).</summary>

@@ -24,7 +24,7 @@ public static class GitHubAuth
     /// the LOGBOOK_GITHUB_CLIENT_ID environment variable.
     /// </summary>
     public static readonly string ClientId =
-        Environment.GetEnvironmentVariable("LOGBOOK_GITHUB_CLIENT_ID") ?? "PASTE_YOUR_CLIENT_ID";
+        Environment.GetEnvironmentVariable("LOGBOOK_GITHUB_CLIENT_ID") ?? "Ov23linIlLAwrkASoVMd";
 
     /// <summary>"repo" lets the app write PDFs to your private repositories too.</summary>
     private const string Scope = "repo";

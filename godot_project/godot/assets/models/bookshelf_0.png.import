@@ -2,14 +2,14 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ct4e7ke6ttv3c"
+uid="uid://ccdhjku7shw5e"
 path.s3tc="res://.godot/imported/bookshelf_0.png-c91860bc66bffaae40a4efc222c5d6b3.s3tc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "0ffaa985952bfef3f02d0461e80ca8fa"
+"md5": "e589ccea9c81444b0f7849b92f672069"
 }
 
 [deps]

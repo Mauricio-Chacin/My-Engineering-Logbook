@@ -32,14 +32,18 @@ public class LogbookLook
     // Sticker menu: every sticker on either cover.
     public System.Collections.Generic.List<CoverSticker> Stickers { get; set; } = new();
 
-    private static string FilePath => ProjectSettings.GlobalizePath("user://logbook/look.json");
+    private static string FilePath => Path.Combine(Shelf.Library.Folder, "look.json");
 
-    public static LogbookLook Load()
+    public static LogbookLook Load() => LoadFrom(Shelf.Library.Folder);
+
+    /// <summary>The look of any logbook, from its folder (the shelf shows them all).</summary>
+    public static LogbookLook LoadFrom(string folder)
     {
+        string file = Path.Combine(folder, "look.json");
         try
         {
-            if (File.Exists(FilePath))
-                return JsonSerializer.Deserialize<LogbookLook>(File.ReadAllText(FilePath)) ?? new LogbookLook();
+            if (File.Exists(file))
+                return JsonSerializer.Deserialize<LogbookLook>(File.ReadAllText(file)) ?? new LogbookLook();
         }
         catch (System.Exception e) { GD.PrintErr($"look.json unreadable, using defaults: {e.Message}"); }
         return new LogbookLook();

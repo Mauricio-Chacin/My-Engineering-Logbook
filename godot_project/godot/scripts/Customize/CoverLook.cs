@@ -17,7 +17,7 @@ public class CoverPaint
     public readonly Image[] Images = new Image[2];
     public readonly ImageTexture[] Textures = new ImageTexture[2];
 
-    private static string FileOf(int side) => ProjectSettings.GlobalizePath($"user://logbook/cover_{(side == 0 ? "front" : "back")}.png");
+    private static string FileOf(int side) => System.IO.Path.Combine(Shelf.Library.Folder, $"cover_{(side == 0 ? "front" : "back")}.png");
 
     public static CoverPaint Load()
     {
