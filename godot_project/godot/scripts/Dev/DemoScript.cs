@@ -21,6 +21,7 @@ public partial class DemoScript : Node
     public override async void _Ready()
     {
         _screen = GetParent().GetNode<LogbookScreen>("LogbookScreen");
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--custom") >= 0) { await CustomDemo(); return; }
         await Wait(7.0);                                    // intro + camera move to the desk
         GetParent().GetNode("Menu/Log").EmitSignal("Pressed", "log");
         await Wait(3.0);                                    // opening animation
@@ -112,6 +113,122 @@ public partial class DemoScript : Node
     }
 
     /// <summary>Insert a picture next to the text, then drag it into the spine (bugs 6 and 10).</summary>
+    /// <summary>"--demo --custom": open the Custom hub, hover each tool, click one, go back.</summary>
+    private async Task CustomDemo()
+    {
+        await Wait(8.5);                                    // intro + camera move to the desk
+        GetParent().GetNode("Menu/Custom").EmitSignal("Pressed", "custom");
+        var hub = GetParent().GetNode<Customize.CustomizeHub>("CustomizeHub");
+        await Wait(2.0);                                    // camera glides down, overlay fades in
+        for (int i = 0; i < 4; i++) { hub.Overlay.ForceHover(i); await Wait(1.0); }
+        hub.Overlay.ForceHover(-1);
+        hub.OpenMenu(0);                                    // ruler -> Measurements
+        await Wait(1.5);
+        var menu = hub.Measure;
+        Vector2 tl = hub.MenuBookTopLeft;
+        // Drag the width handle to 18 cm and the height handle to 25 cm, in small steps.
+        menu.StartDrag("w");
+        for (int i = 0; i <= 20; i++) { menu.DragTo(hub.MatToScreen(new Vector2(tl.X + Mathf.Lerp(0.15f, 0.18f, i / 20f), tl.Y - 0.02f), hub.BookTop)); await Wait(0.03); }
+        menu.EndDrag();
+        menu.StartDrag("h");
+        for (int i = 0; i <= 20; i++) { menu.DragTo(hub.MatToScreen(new Vector2(tl.X - 0.02f, tl.Y + Mathf.Lerp(0.21f, 0.25f, i / 20f)), hub.BookTop)); await Wait(0.03); }
+        menu.EndDrag();
+        await Wait(1.0);
+        menu.StartDrag("corner"); menu.DragTo(menu.DialPoint(0f)); menu.EndDrag();      // sharp corners
+        await Wait(1.2);
+        menu.StartDrag("corner"); menu.DragTo(menu.DialPoint(18f)); menu.EndDrag();     // very round
+        await Wait(1.2);
+        GD.Print($"[Demo] not saved before DONE: {(Mathf.Abs(hub.Look.WidthCm - 15f) < 0.01f ? "PASS" : "FAIL")}");
+        foreach (var c in menu.GetChildren()) if (c is Button b && b.Text == "A5") { b.EmitSignal("pressed"); break; }
+        await Wait(1.2);
+        menu.StartDrag("corner"); menu.DragTo(menu.DialPoint(4f)); menu.EndDrag();
+        menu.StartDrag("w");
+        menu.DragTo(hub.MatToScreen(new Vector2(tl.X + 0.176f, tl.Y - 0.02f), hub.BookTop)); menu.EndDrag();
+        menu.StartDrag("h");
+        menu.DragTo(hub.MatToScreen(new Vector2(tl.X - 0.02f, tl.Y + 0.25f), hub.BookTop)); menu.EndDrag();
+        await Wait(1.5);
+        hub.CloseMenu();                                    // DONE
+        await Wait(1.5);
+        var saved = Customize.LogbookLook.Load();
+        GD.Print($"[Demo] measure saved: {(Mathf.Abs(saved.WidthCm - 17.6f) < 0.11f && Mathf.Abs(saved.HeightCm - 25f) < 0.11f && Mathf.Abs(saved.CornerMm - 4f) < 0.01f ? "PASS" : $"FAIL {saved.WidthCm} {saved.HeightCm} {saved.CornerMm}")}");
+        await Wait(1.0);
+
+        // ---- Paint: red cover, a coral arc, blue blobs, a yellow stripe; teal back.
+        Shot("hub before paint");
+        hub.OpenMenu(2);
+        await Wait(1.2);
+        var paint = hub.PaintMenu;
+        paint.DemoPick(1); paint.DemoTool(1, whole: true); paint.DemoBucket(new Vector2(0.5f, 0.5f));
+        await Wait(0.5);
+        paint.DemoPick(2); paint.DemoTool(0, 2);
+        for (int i = 0; i < 12; i++) { float a = Mathf.Pi * (1f - i / 11f); paint.DemoStroke(new Vector2(0.35f + 0.12f * Mathf.Cos(Mathf.Pi * (1f - (i - 1) / 11f)), 0.25f - 0.07f * Mathf.Sin(Mathf.Pi * (1f - (i - 1) / 11f))), new Vector2(0.35f + 0.12f * Mathf.Cos(a), 0.25f - 0.07f * Mathf.Sin(a))); await Wait(0.03); }
+        paint.DemoPick(4); paint.DemoStroke(new Vector2(0.68f, 0.22f), new Vector2(0.72f, 0.26f));
+        paint.DemoStroke(new Vector2(0.75f, 0.3f), new Vector2(0.75f, 0.3f));
+        paint.DemoPick(3);
+        for (int i = 0; i < 20; i++) { paint.DemoStroke(new Vector2(i / 20f, 0.72f - 0.1f * i / 20f), new Vector2((i + 1) / 20f, 0.72f - 0.1f * (i + 1) / 20f)); await Wait(0.02); }
+        paint.DemoPick(0); paint.DemoTool(1); paint.DemoBucket(new Vector2(0.5f, 0.27f));   // fill inside? (area mode demo)
+        await Wait(1.0);
+        Shot("paint front");
+        hub.SetFlipped(true);
+        await Wait(0.8);
+        paint.DemoPick(9); paint.DemoTool(1, whole: true); paint.DemoBucket(new Vector2(0.5f, 0.5f));
+        await Wait(0.8);
+        Shot("paint back");
+        hub.SetFlipped(false);
+        await Wait(0.8);
+        paint.FireDone();
+        await Wait(1.5);
+        GD.Print($"[Demo] paint saved: {(hub.Look.FrontColor.ToUpper() == "#A93A38" && hub.Look.BackColor.ToUpper() == "#2F7690" ? "PASS" : "FAIL " + hub.Look.FrontColor + " " + hub.Look.BackColor)}");
+
+        // ---- Stickers: three stickers and a written string tag on the front, a resistor on the back.
+        hub.OpenMenu(1);
+        await Wait(1.2);
+        var st = hub.StickerMenu;
+        st.Drop("it_works", new Vector2(0.3f, 0.2f)); await Wait(0.4);
+        st.Drop("heart", new Vector2(0.7f, 0.8f)); await Wait(0.4);
+        st.Drop("smiley", new Vector2(0.25f, 0.55f)); await Wait(0.4);
+        st.Drop(Customize.Stickers.TagId, new Vector2(0.55f, 0.45f));
+        await Wait(0.5);
+        st.DemoType("Capstone '27");
+        Shot("tag typing");
+        await Wait(0.8);
+        st.FinishTag();
+        st.DemoTab(3);
+        await Wait(1.0);
+        Shot("stickers front");
+        hub.SetFlipped(true);
+        await Wait(0.8);
+        st.Drop("resistor", new Vector2(0.5f, 0.3f));
+        await Wait(0.8);
+        hub.SetFlipped(false);
+        await Wait(0.6);
+        st.FireDone();
+        await Wait(1.5);
+        GD.Print($"[Demo] stickers saved: {(hub.Look.Stickers.Count == 5 && hub.Look.Stickers.Exists(x => x.Text == "Capstone '27") ? "PASS" : "FAIL " + hub.Look.Stickers.Count)}");
+
+        // ---- Materials: graph paper, leather cover.
+        hub.OpenMenu(3);
+        await Wait(1.2);
+        var mat = hub.MaterialsMenu;
+        mat.Choose(0);                                      // Graph
+        await Wait(1.0);
+        Shot("materials paper");
+        mat.SetMode(true);
+        mat.Choose(0);                                      // Leather
+        await Wait(1.2);
+        Shot("materials cover");
+        mat.FireDone();
+        await Wait(1.5);
+        Shot("hub after");
+        var final = Customize.LogbookLook.Load();
+        GD.Print($"[Demo] materials saved: {(final.Paper == "graph" && final.Cover == "leather" && Logbook.Pages.PaperPattern.Kind == "graph" ? "PASS" : "FAIL " + final.Paper + " " + final.Cover)}");
+        hub.Close();
+        await Wait(2.0);
+        GD.Print($"[Demo] custom hub back at desk: {(!hub.IsOpen ? "PASS" : "FAIL")}");
+    }
+
+    private static void Shot(string what) => GD.Print($"[Shot] frame {Engine.GetFramesDrawn()}: {what}");
+
     private async Task TestPicture()
     {
         var img = Image.CreateEmpty(600, 400, false, Image.Format.Rgb8);

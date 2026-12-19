@@ -304,14 +304,118 @@ def make_laptop():
 
 
 def make_cutting_board():
+    """Green self-healing cutting mat (56 x 36 cm). The customize tools sit on
+    its corners and the logbook goes in the middle (Customize screen)."""
     m = Model(outline=0.002)
-    m.add("fern", prism(rounded_rect(0.45, 0.30, 0.01, 2), 0, 0.004), outline=True)
-    for i in range(1, 9):
-        m.add("moss", box((0.002, 0.001, 0.28), (-0.225 + i * 0.05, 0.0045, 0)))
-    for i in range(1, 6):
-        m.add("moss", box((0.43, 0.001, 0.002), (0, 0.0045, -0.15 + i * 0.05)))
-    m.add("sky", box((0.14, 0.002, 0.09), (-0.05, 0.006, 0.02)))              # sheet of paper
-    m.add("snow", beam((0.02, 0.008, 0.08), (0.17, 0.008, 0.03), 0.012))       # craft knife
+    W, D = MAT_W, MAT_D
+    m.add("fern", prism(rounded_rect(W, D, 0.01, 2), 0, 0.004), outline=True)
+    for i in range(1, 11):                        # grid lines every 5 cm
+        m.add("moss", box((0.0015, 0.001, D - 0.02), (-W / 2 + i * 0.05 + 0.005, 0.0045, 0)))
+    for i in range(1, 7):
+        m.add("moss", box((W - 0.02, 0.001, 0.0015), (0, 0.0045, -D / 2 + i * 0.05 + 0.005)))
+    return m
+
+
+# --- Customize tools (they lie on the cutting mat) -------------------------
+MAT_W, MAT_D = 0.56, 0.36
+
+
+def ellipse(rx, rz, n=14, cx=0.0, cz=0.0):
+    """Outline of an ellipse (convex, so prism() can extrude it)."""
+    return [(cx + rx * math.cos(2 * math.pi * i / n), cz + rz * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+
+def make_ruler():
+    """Wooden 17 cm ruler with tick marks and a hanging hole."""
+    m = Model(outline=0.0012)
+    L, Wd, T = 0.17, 0.03, 0.003
+    m.add("sand", prism(rounded_rect(L, Wd, 0.003, 2), 0, T), outline=True)
+    for i in range(33):                          # tick every 5 mm, long every 1 cm
+        x = -L / 2 + 0.006 + i * 0.005
+        long_tick = i % 2 == 0
+        tl = 0.009 if long_tick else 0.005
+        m.add("ink", box((0.0007, 0.0004, tl), (x, T + 0.0002, -Wd / 2 + tl / 2)))
+    m.add("fern", cylinder(0.0032, 0.0006, (L / 2 - 0.009, T + 0.0003, 0.004), 8))  # hole
+    return m
+
+
+def make_sticker_pack():
+    """Sticker sheet card (10 x 13 cm) with a red header and a few stickers."""
+    m = Model(outline=0.0012)
+    W, D, T = 0.10, 0.13, 0.003
+    m.add("snow", prism(rounded_rect(W, D, 0.004, 2), 0, T), outline=True)
+    m.add("red", box((W - 0.004, 0.0006, 0.03), (0, T + 0.0003, -D / 2 + 0.017)))
+    m.add("snow_dim", box((W - 0.03, 0.0004, 0.003), (-0.008, T + 0.0008, -D / 2 + 0.012)))  # "STICKERS"
+    top = T + 0.0006
+    m.add("red", cylinder(0.014, 0.0012, (-0.025, top, -0.012), 12), outline=True)        # "IT WORKS" seal
+    m.add("mustard", cylinder(0.013, 0.0012, (0.025, top, -0.012), 12), outline=True)     # smiley
+    m.add("ink", box((0.012, 0.0004, 0.0015), (0.025, top + 0.0008, -0.006)))
+    m.add("pink", cylinder(0.007, 0.0012, (-0.031, top, 0.028), 10), outline=True)        # heart (2 bumps + tip)
+    m.add("pink", cylinder(0.007, 0.0012, (-0.019, top, 0.028), 10), outline=True)
+    m.add("pink", prism([(-0.038, 0.031), (-0.012, 0.031), (-0.025, 0.045)], top - 0.0006, top + 0.0006))
+    m.add("moss", prism([(0.0, 0.040), (0.010, 0.018), (0.020, 0.040)], top - 0.0006, top + 0.0006), outline=True)  # star
+    m.add("moss", prism([(-0.002, 0.026), (0.022, 0.026), (0.010, 0.046)], top - 0.0006, top + 0.0006))
+    m.add("sky", prism([(0.034, 0.016), (0.040, 0.016), (0.034, 0.034), (0.028, 0.034)], top - 0.0006, top + 0.0006), outline=True)  # bolt
+    return m
+
+
+def make_palette():
+    """Wooden paint palette (tilted a bit when placed) with blobs and 2 brushes."""
+    m = Model(outline=0.0012)
+    T = 0.004
+    m.add("sand", prism(ellipse(0.07, 0.05, 16), 0, T), outline=True)
+    m.add("fern", prism(ellipse(0.009, 0.008, 10, -0.045, 0.012), T, T + 0.0005))  # thumb hole
+    blobs = [("red", -0.040, -0.022), ("mustard", -0.012, -0.036), ("sky", 0.018, -0.034),
+             ("moss", 0.045, -0.012), ("pink", 0.046, 0.018), ("snow", 0.022, 0.034)]
+    for c, x, z in blobs:
+        m.add(c, prism(ellipse(0.0085, 0.0075, 9, x, z), T, T + 0.002), outline=True)
+    for (c, p0, p1) in [("red", (-0.050, 0.045), (0.030, -0.040)), ("sky", (-0.030, 0.055), (0.060, 0.010))]:
+        y = T + 0.004
+        a, b = np.array(p0), np.array(p1)
+        tip = a + (b - a) * 0.18        # bristles: first 8 %, metal ferrule: 8..18 %
+        fer = a + (b - a) * 0.08
+        m.add(c, beam((tip[0], y, tip[1]), (b[0], y, b[1]), 0.004), outline=True)   # handle
+        m.add("smoke", beam((fer[0], y, fer[1]), (tip[0], y, tip[1]), 0.005))       # ferrule
+        m.add("ink", beam((a[0], y, a[1]), (fer[0], y, fer[1]), 0.0045))            # bristles
+    return m
+
+
+def make_paper_organizer():
+    """Paper & cover organizer: a pocket folder with sheets and two covers."""
+    m = Model(outline=0.0012)
+    import trimesh.transformations as tf
+
+    def sheet(color, w, d, x, z, yaw, y, lines=None):
+        s = box((w, 0.001, d), (0, 0, 0))
+        parts = [(color, s)]
+        if lines == "lined":
+            for i in range(6):
+                parts.append(("pale_sky", box((w - 0.008, 0.0003, 0.0007), (0, 0.0007, -d / 2 + 0.012 + i * 0.009))))
+        if lines == "grid":
+            for i in range(5):
+                parts.append(("pale_sky", box((0.0006, 0.0003, d - 0.006), (-w / 2 + 0.008 + i * 0.008, 0.0007, 0))))
+                parts.append(("pale_sky", box((w - 0.006, 0.0003, 0.0006), (0, 0.0007, -d / 2 + 0.008 + i * 0.008))))
+        if lines == "dots":
+            for i in range(4):
+                for j in range(6):
+                    parts.append(("smoke", box((0.0012, 0.0003, 0.0012), (-w / 2 + 0.008 + i * 0.009, 0.0007, -d / 2 + 0.01 + j * 0.009))))
+        M = tf.rotation_matrix(yaw, [0, 1, 0])
+        M[:3, 3] = (x, y, z)
+        for c, p in parts:
+            p.apply_transform(M)
+            m.add(c, p, outline=(p is s))
+
+    sheet("brick", 0.05, 0.08, -0.050, -0.005, 0.20, 0.001)               # leather cover
+    sheet("snow", 0.04, 0.075, -0.025, -0.015, 0.10, 0.003, "grid")
+    sheet("snow", 0.04, 0.075, 0.002, -0.018, 0.0, 0.005, "lined")
+    sheet("snow", 0.04, 0.075, 0.030, -0.015, -0.12, 0.007, "dots")
+    sheet("teal", 0.045, 0.07, 0.055, 0.0, -0.30, 0.009)                  # fabric cover
+    # Front pocket (covers the lower half of the sheets).
+    m.add("taupe", box((0.15, 0.014, 0.05), (0, 0.007, 0.035)), outline=True)
+    m.add("smoke", box((0.146, 0.0008, 0.004), (0, 0.0144, 0.012)))
+    m.add("snow", box((0.05, 0.0008, 0.016), (0, 0.0144, 0.036)), outline=True)      # label
+    m.add("red", box((0.13, 0.0006, 0.0012), (0, 0.0145, 0.053)))                     # string
+    m.add("red", cylinder(0.003, 0.0012, (0, 0.0148, 0.053), 8))
     return m
 
 
@@ -441,12 +545,16 @@ def make_logbook_band():
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
-    PAL["brick_band"] = "#47454A"     # elastic band: a touch lighter than the cover so it reads
+    PAL["brick_band"] = "#47454A"
+    PAL["mustard"] = "#D9A93C"        # yellow paint / smiley sticker
+    PAL["snow_dim"] = "#F0C9B8"       # light text on the red sticker header     # elastic band: a touch lighter than the cover so it reads
     for name, fn in [("desk", make_desk), ("logbook", make_logbook),
                      ("logbook_open", make_logbook_open), ("plant", make_plant),
                      ("logbook_back", make_logbook_back), ("logbook_front", make_logbook_front),
                      ("logbook_band", make_logbook_band),
                      ("corkboard", make_corkboard), ("laptop", make_laptop),
                      ("cutting_board", make_cutting_board), ("chair", make_chair),
-                     ("bookshelf", make_bookshelf)]:
+                     ("bookshelf", make_bookshelf), ("ruler", make_ruler),
+                     ("sticker_pack", make_sticker_pack), ("palette", make_palette),
+                     ("paper_organizer", make_paper_organizer)]:
         fn().export(f"{out}/{name}.glb")

@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using MyEngineeringLogbook.Customize;
 using MyEngineeringLogbook.Logbook;
 using MyEngineeringLogbook.Logbook.Book;
 
@@ -18,7 +19,7 @@ namespace MyEngineeringLogbook;
 /// </summary>
 public partial class Main : Node3D
 {
-    private enum State { RoomOnly, WaitingForStart, MovingToDesk, AtDesk, InLog }
+    private enum State { RoomOnly, WaitingForStart, MovingToDesk, AtDesk, InLog, InCustom }
 
     [Export] public float BlankSeconds = 1.0f;
     [Export] public float FadeInSeconds = 1.0f;
@@ -31,6 +32,7 @@ public partial class Main : Node3D
     private PaperButton[] _buttons;
     private Tween _pulse;
     private LogbookScreen _logbook;
+    private CustomizeHub _custom;
 
     public override void _Ready()
     {
@@ -66,6 +68,19 @@ public partial class Main : Node3D
         AddChild(_logbook);
         _logbook.Setup(_camera, GetNode<BookRig>("Room/Logbook"));
         _logbook.Closed += OnLogClosed;
+
+        // The Custom screen: top-down view of the cutting mat and its 4 tools.
+        _custom = new CustomizeHub { Name = "CustomizeHub" };
+        AddChild(_custom);
+        var look = LogbookLook.Load();
+        var book = GetNode<BookRig>("Room/Logbook");
+        book.SetShape(look.WidthCm / 100f, look.HeightCm / 100f, look.CornerMm / 1000f);   // the saved shape
+        var paint = CoverPaint.Load();
+        _custom.Setup(_camera, GetNode<Node3D>("Room/CuttingBoard"), book, look, paint);
+        CoverLook.Apply(book, look, paint);                     // colors, paint, material, stickers
+        Logbook.Pages.PaperPattern.Kind = look.Paper;           // the log pages use the chosen paper
+        _custom.Closed += OnArrivedAtDesk;
+        _custom.ToolChosen += OnCustomToolChosen;
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--demo") >= 0)
             AddChild(new Dev.DemoScript());   // developer test drive (see scripts/Dev)
 
@@ -166,14 +181,28 @@ public partial class Main : Node3D
         {
             _state = State.InLog;
             foreach (PaperButton b in _buttons) b.Disappear();
+            // The log pages keep the standard size for now, so the book morphs
+            // back to 15 x 21 cm while it is open (and to the saved shape after).
+            GetNode<BookRig>("Room/Logbook").MorphShape(BookShape.W0, BookShape.D0, BookShape.R0, 0.5f);
             _logbook.Open();
         }
+        else if (id == "custom")
+        {
+            _state = State.InCustom;
+            foreach (PaperButton b in _buttons) b.Disappear();
+            _custom.Open();
+        }
         else
-            GD.Print($"Menu not built yet: {id}");   // Settings and Custom come later
+            GD.Print($"Menu not built yet: {id}");   // Settings comes later
     }
+
+    /// <summary>A tool on the mat was clicked (0 ruler, 1 stickers, 2 paint, 3 paper).</summary>
+    private void OnCustomToolChosen(int index) => GD.Print($"Customize menu {index + 1}");
 
     private void OnLogClosed()
     {
+        LogbookLook look = _custom.Look;
+        GetNode<BookRig>("Room/Logbook").MorphShape(look.WidthCm / 100f, look.HeightCm / 100f, look.CornerMm / 1000f, 0.5f);
         OnArrivedAtDesk();   // back at the desk: buttons pop in again
     }
 }

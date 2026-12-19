@@ -81,10 +81,14 @@ public partial class PageCanvas : Control
             DrawRect(new Rect2(x, 0, 7, h), new Color(0.45f, 0.38f, 0.30f, 0.035f * (6 - i)));
         }
 
-        for (float y = PageGeometry.FirstRuleY; y <= PageGeometry.LastRuleY + 0.5f; y += PageGeometry.Rule)
-            DrawLine(new Vector2(24, y), new Vector2(w - 24, y), RuleColor, 1.2f);
-        DrawLine(new Vector2(PageGeometry.MarginX, PageGeometry.FirstRuleY - PageGeometry.Rule),
-                 new Vector2(PageGeometry.MarginX, PageGeometry.LastRuleY), MarginColor, 1.5f);
+        // Paper pattern (lined / graph / dotted / blank), see PaperPattern.cs.
+        foreach (var (a, b) in PaperPattern.Lines(PaperPattern.Kind))
+            DrawLine(a, b, RuleColor, a.Y == b.Y ? 1.2f : 0.8f);
+        foreach (Vector2 d in PaperPattern.Dots(PaperPattern.Kind))
+            DrawCircle(d, 1.8f, new Color(RuleColor, 0.9f));
+        if (PaperPattern.HasMargin(PaperPattern.Kind))
+            DrawLine(new Vector2(PageGeometry.MarginX, PageGeometry.FirstRuleY - PageGeometry.Rule),
+                     new Vector2(PageGeometry.MarginX, PageGeometry.LastRuleY), MarginColor, 1.5f);
 
         if (_symbols != null)
         {

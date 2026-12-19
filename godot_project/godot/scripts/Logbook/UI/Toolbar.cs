@@ -57,10 +57,11 @@ public partial class Toolbar : Control
         AddChild(_tape);
         // A flow container lays the chips out in one row, or in more rows when
         // the toolbar is narrow (one page at a time, see SetCompact).
-        var row = new HFlowContainer { Position = new Vector2(26, 20), Size = new Vector2(1330, 56), MouseFilter = MouseFilterEnum.Ignore };
+        var row = new HFlowContainer { Position = new Vector2(26, 20), Size = new Vector2(4000, 56), MouseFilter = MouseFilterEnum.Ignore };
         row.AddThemeConstantOverride("h_separation", 5);
         row.AddThemeConstantOverride("v_separation", 10);
         row.Resized += FitTape;
+        row.SortChildren += FitTape;           // a chip changed width (e.g. "Aa hand")
         _row = row;
         AddChild(row);
         _menuLayer = new Control { MouseFilter = MouseFilterEnum.Ignore };
@@ -236,15 +237,37 @@ public partial class Toolbar : Control
     /// </summary>
     public void SetCompact(bool compact)
     {
+        _compact = compact;
         _width = compact ? 700 : 1400;
-        _row.Size = new Vector2(_width - (compact ? 40 : 70), 0);
+        // Two pages: one row that never wraps (it is shrunk to fit instead, see FitTape).
+        // One page: the chips wrap onto more rows, and the toolbar sits above the page.
+        _row.Size = new Vector2(compact ? _width - 40 : 4000, 0);
         FitTape();
     }
+
+    private bool _compact;
+    private const float RowRoom = 1330;     // space for the chips on the tape (two pages)
 
     public void SetZoomed(bool zoomed) => _zoom.SetPressedNoSignal(zoomed);
 
     private void FitTape()
     {
+        if (!_compact)
+        {
+            // Measure the single row and shrink it if it is longer than the tape.
+            float used = 0;
+            foreach (Node n in _row.GetChildren())
+                if (n is Control c && c.Visible) used = Mathf.Max(used, c.Position.X + c.Size.X);
+            float k = used > RowRoom ? RowRoom / used : 1f;
+            _row.Scale = Vector2.One * k;
+            _row.Position = new Vector2(26, 20 + (1 - k) * 28);          // keep it centered on the tape
+            _tape.Size = new Vector2(_width, 96);
+            _done.Position = new Vector2(_width - 30, -18);
+            Size = new Vector2(_width + 80, 110);
+            return;
+        }
+        _row.Scale = Vector2.One;
+        _row.Position = new Vector2(26, 20);
         float h = Mathf.Max(56, _row.Size.Y);
         _tape.Size = new Vector2(_width, h + 40);
         _done.Position = new Vector2(_width - 30, -18);
@@ -335,7 +358,7 @@ public partial class Toolbar : Control
                 Refresh();
                 return;
             }
-            m.Position = chip.Position + chip.GetParent<Control>().Position + new Vector2(-4, 64);
+            m.Position = _row.Position + chip.Position * _row.Scale + new Vector2(-4, 64 * _row.Scale.Y);
             float w = Mathf.Max(300, m.GetCombinedMinimumSize().X);
             if (m.Position.X + w > _width) m.Position = new Vector2(_width - w, m.Position.Y);   // keep on the book
             m.Open();

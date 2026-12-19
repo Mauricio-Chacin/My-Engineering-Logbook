@@ -42,6 +42,14 @@ public partial class BookRig : Node3D
         _front = Instance("logbook_front", _hinge);
         _front.Position = new Vector3(0, -Top, 0);
         ToonMaterials.Apply(this);
+        _shape.AddPart(_back, +1);
+        _shape.AddPart(_band, +1);
+        _shape.AddPart(_front, -1);
+        // Customizable cover skins (color, paint, material, stickers).
+        FrontSkin = new CoverSkin(false, 2 * Top);
+        BackSkin = new CoverSkin(true, 2 * Top);
+        _front.AddChild(FrontSkin);
+        _back.AddChild(BackSkin);
 
         (_leftVp, LeftCanvas) = MakePage("LeftPage");
         (_rightVp, RightCanvas) = MakePage("RightPage");
@@ -63,6 +71,43 @@ public partial class BookRig : Node3D
         _sheetBack = Quad(_sheet, rightX0, 0, Unshaded(null), up: false);
 
         SetOpenAmount(0f);
+    }
+
+    // ---- Shape (Customize > Measurements) ------------------------------------
+
+    private readonly BookShape _shape = new();
+    private Vector3 _size = new(BookShape.W0, BookShape.D0, BookShape.R0);   // (width, depth, corner) in meters
+    private Tween _morph;
+
+    /// <summary>Current cover width / depth (meters).</summary>
+    public float CoverWidth => _size.X;
+    public CoverSkin FrontSkin { get; private set; }
+    public CoverSkin BackSkin { get; private set; }
+    public CoverSkin Skin(int side) => side == 0 ? FrontSkin : BackSkin;
+    /// <summary>Height of the closed book's top cover above its base.</summary>
+    public const float ClosedHeight = 2 * Top;
+    public float CoverDepth => _size.Y;
+
+    /// <summary>Reshapes the book right away (meters).</summary>
+    public void SetShape(float width, float depth, float corner)
+    {
+        _size = new Vector3(width, depth, corner);
+        _shape.Apply(width, depth, corner);
+        FrontSkin?.Rebuild(width, depth, corner);
+        BackSkin?.Rebuild(width, depth, corner);
+    }
+
+    /// <summary>Smoothly reshapes the book over some seconds.</summary>
+    public void MorphShape(float width, float depth, float corner, float seconds)
+    {
+        _morph?.Kill();
+        Vector3 from = _size, to = new(width, depth, corner);
+        _morph = CreateTween();
+        _morph.TweenMethod(Callable.From<float>(t =>
+        {
+            Vector3 v = from.Lerp(to, t);
+            SetShape(v.X, v.Y, v.Z);
+        }), 0f, 1f, seconds).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
     }
 
     // ---- Opening -----------------------------------------------------------

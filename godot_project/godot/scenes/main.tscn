@@ -22,6 +22,10 @@
 [ext_resource type="FontFile" path="res://assets/fonts/AbrilFatface-Regular.ttf" id="e20"]
 [ext_resource type="FontFile" path="res://assets/fonts/Fraunces-Variable.ttf" id="e21"]
 [ext_resource type="FontFile" path="res://assets/fonts/Jost-Variable.ttf" id="e22"]
+[ext_resource type="PackedScene" path="res://assets/models/ruler.glb" id="e23"]
+[ext_resource type="PackedScene" path="res://assets/models/sticker_pack.glb" id="e24"]
+[ext_resource type="PackedScene" path="res://assets/models/palette.glb" id="e25"]
+[ext_resource type="PackedScene" path="res://assets/models/paper_organizer.glb" id="e26"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -298,6 +302,18 @@ script = ExtResource("e4")
 
 [node name="CuttingBoard" type="Node3D" parent="Room" instance=ExtResource("e7")]
 transform = Transform3D(0.9982, 0, -0.059964, 0, 1, 0, 0.059964, 0, 0.9982, 0.5, 0.74, -1.2)
+
+[node name="Ruler" parent="Room/CuttingBoard" instance=ExtResource("e23")]
+transform = Transform3D(0.90045, 0, -0.43497, 0, 1, 0, 0.43497, 0, 0.90045, -0.175, 0.0045, -0.095)
+
+[node name="StickerPack" parent="Room/CuttingBoard" instance=ExtResource("e24")]
+transform = Transform3D(0.99680, 0, 0.07991, 0, 1, 0, -0.07991, 0, 0.99680, 0.185, 0.0045, -0.075)
+
+[node name="Palette" parent="Room/CuttingBoard" instance=ExtResource("e25")]
+transform = Transform3D(0.98877, 0, -0.14944, 0, 1, 0, 0.14944, 0, 0.98877, -0.18, 0.0045, 0.09)
+
+[node name="PaperOrganizer" parent="Room/CuttingBoard" instance=ExtResource("e26")]
+transform = Transform3D(0.99875, 0, -0.04998, 0, 1, 0, 0.04998, 0, 0.99875, 0.185, 0.0045, 0.095)
 
 [node name="Chair" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e8")]
 transform = Transform3D(0.98877, 0, 0.14944, 0, 1, 0, -0.14944, 0, 0.98877, 0, 0, 0.4)

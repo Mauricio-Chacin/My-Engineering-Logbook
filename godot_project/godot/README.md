@@ -170,3 +170,16 @@ python3 tools/gen_textures.py assets/textures
 
 Recording a video of the intro: `sh tools/record_intro.sh` (writes PNG frames
 to `recordings/`).
+
+## Customize (Phase 2.6)
+- Press **Custom** on the desk: the camera glides straight down over the cutting mat and the logbook hops into the middle.
+- The 4 tools on the mat corners are the menu: ruler (1, measurements), sticker pack (2, stickers), paint palette (3, colors), paper organizer (4, materials). Hover one to see its sketchy loop and label; arrows show the suggested order.
+- **Back to desk** returns the camera and the book.
+- Code: `scripts/Customize/CustomizeHub.cs` (camera + book moves) and `HubOverlay.cs` (all 2D drawing). Models: `tools/gen_models.py` (`make_ruler`, `make_sticker_pack`, `make_palette`, `make_paper_organizer`).
+- **1 Measurements** (click the ruler): drag the red ruler handles for width (9 to 21 cm) and height (12 to 29.7 cm), drag the protractor needle for the corners (0 sharp to 20 mm round), or pick A6 / A5 / B5 / Pocket. DONE saves to `user://logbook/look.json`. The book is the same model reshaped (`scripts/Logbook/Book/BookShape.cs`). While the Log is open the book goes back to 15 x 21 cm, because the pages keep their size for now.
+- **2 Stickers** (sticker pack): tabs MINE / BASICS / TAGS / EE, pages with < >, Upload in MINE. Drag a sticker with the glove onto the cover; drag a placed one to move it, or off the book to remove it. Drop (or click) the string tag to type on it.
+- **3 Paint** (palette): pick a paint blob or the color wheel; brush (3 sizes), bucket (one area / whole cover), eraser. The pointer is a brush whose tip shows the color.
+- **4 Materials** (paper organizer): PAPER = Graph / Lined / Dotted / Blank (the log pages and the PDF use it); COVER = Leather / Faux leather / Vinyl / Fabric (a grain over the paint color, never a color itself).
+- Stickers, Paint and Materials have **Flip cover** (front / back). Every menu saves only when you press DONE.
+- Saved in `user://logbook/look.json` plus `cover_front.png` / `cover_back.png` (the paint). Built-in stickers are drawn by `tools/gen_stickers.py`.
+- Test drive: `godot -- --demo --custom`.

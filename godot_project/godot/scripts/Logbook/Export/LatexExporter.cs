@@ -87,8 +87,12 @@ public static class LatexExporter
     private static void PageDecor(StringBuilder sb, int page)
     {
         string rule = Rgb(new Color(0.50f, 0.69f, 0.74f)), margin = Rgb(new Color("D97688"));
-        for (float y = PageGeometry.FirstRuleY; y <= PageGeometry.LastRuleY + 0.5f; y += PageGeometry.Rule)
-            sb.AppendLine($"\\draw[color={rule},opacity=0.45,line width={N(1.2 * Mm)}mm] (24,{N(y)}) -- ({N(PageGeometry.Width - 24)},{N(y)});");
+        string kind = Pages.PaperPattern.Kind;           // lined / graph / dotted / blank
+        foreach (var (a, b) in Pages.PaperPattern.Lines(kind))
+            sb.AppendLine($"\\draw[color={rule},opacity=0.45,line width={N((a.Y == b.Y ? 1.2 : 0.8) * Mm)}mm] ({N(a.X)},{N(a.Y)}) -- ({N(b.X)},{N(b.Y)});");
+        foreach (Vector2 d in Pages.PaperPattern.Dots(kind))
+            sb.AppendLine($"\\fill[color={rule},opacity=0.6] ({N(d.X)},{N(d.Y)}) circle ({N(1.8 * Mm)}mm);");
+        if (Pages.PaperPattern.HasMargin(kind))
         sb.AppendLine($"\\draw[color={margin},opacity=0.55,line width={N(1.5 * Mm)}mm] ({N(PageGeometry.MarginX)},{N(PageGeometry.FirstRuleY - PageGeometry.Rule)}) -- ({N(PageGeometry.MarginX)},{N(PageGeometry.LastRuleY)});");
         sb.AppendLine($"\\node[anchor=north west,inner sep=0] at ({N(PageGeometry.TextLeft)},{N(PageGeometry.SymbolsY)}) {{\\includegraphics[width={N(520 * Mm)}mm]{{margin_symbols.png}}}};");
         bool left = PageGeometry.IsLeftPage(page);
