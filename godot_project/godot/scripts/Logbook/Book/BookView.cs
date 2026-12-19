@@ -25,7 +25,9 @@ public class BookView
 
     public const float MaxZoom = 4f;
     /// <summary>Meters above a single page kept free for the toolbar.</summary>
-    public const float ToolbarRoom = 0.028f;
+    /// <summary>Room above one page for the toolbar (meters). It follows the toolbar's
+    /// real height: one page at a time wraps the chips onto 2 or 3 rows.</summary>
+    public static float ToolbarRoom = 0.028f;
     private const float Fov = 40f;
     private const float MarginH = 1.2f;   // room for the toolbar above and the hint below
     private const float MarginW = 1.08f;  // room for the DONE seal at the side

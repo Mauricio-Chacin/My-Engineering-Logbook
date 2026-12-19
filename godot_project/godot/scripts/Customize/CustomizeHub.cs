@@ -108,10 +108,18 @@ public partial class CustomizeHub : Node
     }
 
     /// <summary>Glides from the desk view to the top-down mat view.</summary>
+    /// <summary>Another logbook was taken from the shelf: customize that one.</summary>
+    public void SetLogbook(LogbookLook look, CoverPaint paint)
+    {
+        Look = look;
+        Paint = paint;
+    }
+
     public void Open()
     {
         if (IsOpen) return;
         IsOpen = true;
+        if (!_resizeHooked) { _camera.GetViewport().SizeChanged += OnViewportResized; _resizeHooked = true; }
         _cameraBack = _camera.GlobalTransform;
         _fovBack = _camera.Fov;
         _bookBack = _book.GlobalTransform;
@@ -163,11 +171,13 @@ public partial class CustomizeHub : Node
         _redo.Clear();
         Flipped = false;
         _menu = _menus[i];
+        _book.Visible = true;          // (the Paper menu hides it; every other menu shows it)
         RefreshBook();
         MoveBook(MenuBookPose(), 0.6f);
         _menuLayer.Visible = true;
         _menu.Visible = true;
         _menu.Begin();
+        if (Narrow) MoveCamera(CameraPose(), 0.6f);       // narrow window: zoom in on the book
     }
 
     /// <summary>DONE: keep the edited look, save it, and go back to the hub.</summary>
@@ -180,6 +190,7 @@ public partial class CustomizeHub : Node
         Paint.Save();
         Saved?.Invoke();
         _menu.End();
+        _book.Visible = true;          // the Paper menu hid it: never leave the hub without the book
         _menu.Visible = false;
         _menu = null;
         _menuLayer.Visible = false;
@@ -188,6 +199,7 @@ public partial class CustomizeHub : Node
         RefreshBook();
         foreach (Tool t in Tools) t.Node.Visible = true;
         MoveBook(BookOnMat(), 0.6f);
+        if (Narrow) MoveCamera(TopDownPose(out _), 0.6f); // back to the whole mat
         GetTree().CreateTimer(0.6).Timeout += () => _overlay.Show(_layer);
     }
 
@@ -270,6 +282,51 @@ public partial class CustomizeHub : Node
         }
     }
 
+    // ------------------------------------------------- narrow windows (split screen)
+
+    /// <summary>A narrow window (split screen, portrait): the menus zoom in on the
+    /// book and their side panels become pull-out drawers (see CustomMenu).</summary>
+    public bool Narrow
+    {
+        get
+        {
+            Vector2 v = _camera.GetViewport().GetVisibleRect().Size;
+            return v.X / Mathf.Max(1f, v.Y) < 1.3f;
+        }
+    }
+
+    /// <summary>Where the menus lay out their 2D parts: the mat, or the whole
+    /// window when a narrow window zooms in on the book.</summary>
+    public Rect2 UiFrame() => Narrow && _menu != null ? _camera.GetViewport().GetVisibleRect() : MatScreenRect();
+
+    /// <summary>The camera for the current state: whole mat, or (narrow window, in
+    /// a menu) the menu's focus area fitted between the title and the buttons.</summary>
+    private Transform3D CameraPose()
+    {
+        Transform3D whole = TopDownPose(out _);
+        if (!Narrow || _menu == null) return whole;
+        Rect2 focus = _menu.FocusRect(Editing);                          // mat meters (x, z)
+        Vector2 view = _camera.GetViewport().GetVisibleRect().Size;
+        // screen pixels: the free part of the window (an open drawer pushes the book aside)
+        Rect2 free = _menu.FreeRect();
+        var target = new Rect2(free.Position.X + free.Size.X * 0.05f, view.Y * 0.13f, free.Size.X * 0.9f, view.Y * 0.66f);
+        float ppm = Mathf.Min(target.Size.X / focus.Size.X, target.Size.Y / focus.Size.Y);       // pixels per meter
+        float h = view.Y / (2f * Mathf.Tan(Mathf.DegToRad(_camera.Fov / 2f)) * ppm);
+        Vector2 c = focus.GetCenter() - (target.GetCenter() - view / 2f) / ppm;                   // mat point under the screen center
+        Vector3 center = _mat.GlobalTransform * new Vector3(c.X, BookTop, c.Y);
+        Vector3 north = -_mat.GlobalTransform.Basis.Z.Normalized();
+        return new Transform3D(Basis.Identity, center + Vector3.Up * h).LookingAt(center, north);
+    }
+
+    private bool _resizeHooked;
+
+    /// <summary>The window changed size while Customize is open: re-frame.</summary>
+    private void OnViewportResized()
+    {
+        if (!IsOpen) return;
+        _camera.GlobalTransform = CameraPose();
+    }
+
     /// <summary>Screen rectangle of the cutting mat (menus place everything inside it).</summary>
     public Rect2 MatScreenRect()
     {
@@ -291,10 +348,28 @@ public partial class CustomizeHub : Node
     /// book's top-left corner in place (so the rulers stay put).</summary>
     public void ApplyShape(LogbookLook look)
     {
+        // A fast mouse sends several drag events per frame: remember the request
+        // and reshape the book once, in the next _Process.
+        _shapeLook = look;
+    }
+
+    private LogbookLook _shapeLook;
+
+    public override void _Process(double delta)
+    {
+        // narrow window: the camera follows the drawers, so the book always sits
+        // in the free part of the window (CameraPose). Cheap: one transform.
+        if (_menu != null && Narrow && (_camMove == null || !_camMove.IsRunning()))
+            _camera.GlobalTransform = CameraPose();
+        if (_shapeLook == null) return;
+        LogbookLook look = _shapeLook;
+        _shapeLook = null;
         _book.SetShape(look.WidthCm / 100f, look.HeightCm / 100f, look.CornerMm / 1000f);
-        // the pages inside follow the cover live (else the old, bigger pages poke out)
+        // The pages inside follow the cover live (else the old, bigger pages poke
+        // out). Only their 3D quads here: the page pictures are resized once,
+        // when the size is saved (Main.ApplyPageSize).
         Logbook.Pages.PageGeometry.SetFromCover(look.WidthCm, look.HeightCm);
-        _book.SetPageSize(Logbook.Pages.PageGeometry.WidthCm / 100f, Logbook.Pages.PageGeometry.HeightCm / 100f);
+        _book.SetPageMeshes(Logbook.Pages.PageGeometry.WidthCm / 100f, Logbook.Pages.PageGeometry.HeightCm / 100f);
         if (_menu != null && (_bookMove == null || !_bookMove.IsRunning()))
             _book.GlobalTransform = MenuBookPose();
     }
@@ -328,10 +403,14 @@ public partial class CustomizeHub : Node
                  .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
     }
 
+    private Tween _camMove;
+
     private void MoveCamera(Transform3D to, float seconds)
     {
         Transform3D from = _camera.GlobalTransform;
-        CreateTween().TweenMethod(Callable.From<float>(t => _camera.GlobalTransform = from.InterpolateWith(to, t)), 0f, 1f, seconds)
+        _camMove?.Kill();
+        _camMove = CreateTween();
+        _camMove.TweenMethod(Callable.From<float>(t => _camera.GlobalTransform = from.InterpolateWith(to, t)), 0f, 1f, seconds)
                      .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
     }
 

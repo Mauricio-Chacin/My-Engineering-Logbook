@@ -84,13 +84,9 @@ public partial class PageCanvas : Control
         }
 
         // Paper pattern (lined / graph / dotted / blank), see PaperPattern.cs.
-        foreach (var (a, b) in PaperPattern.Lines(PaperPattern.Kind))
-            DrawLine(a, b, RuleColor, a.Y == b.Y ? 1.2f : 0.8f);
-        foreach (Vector2 d in PaperPattern.Dots(PaperPattern.Kind))
-            DrawCircle(d, 1.8f, new Color(RuleColor, 0.9f));
-        if (PaperPattern.HasMargin(PaperPattern.Kind))
-            DrawLine(new Vector2(PageGeometry.MarginX, PageGeometry.FirstRuleY - PageGeometry.Rule),
-                     new Vector2(PageGeometry.MarginX, PageGeometry.LastRuleY), MarginColor, 1.5f);
+        // All of it is ONE prebuilt mesh, drawn with one call: drawing each dot
+        // and line separately was thousands of draw calls on a big page.
+        DrawMesh(PatternMesh(), null);
 
         if (_symbols != null)
         {
@@ -104,11 +100,81 @@ public partial class PageCanvas : Control
         Vector2 nsize = _numberFont.GetStringSize(num, HorizontalAlignment.Left, -1, 26);
         DrawString(_numberFont, new Vector2(nx - nsize.X, h - 30), num, HorizontalAlignment.Left, -1, 26, Taupe);
 
+        if (PageNumber == Notebook.FirstEntryPage && BookTag.Name != "") DrawBookTag();   // the first page of the logbook
+
         if (ShowBack) DrawTurnCorner(true);
         if (ShowForward) DrawTurnCorner(false);
     }
 
+    /// <summary>The logbook's tag (name + Tag No. from the bookshelf), shown on
+    /// the first page: it says which logbook this is. Set by Main.</summary>
+    public static (string Name, int Tag) BookTag = ("", 0);
+
+    /// <summary>The logbook's tag, tied in the header of the first page (above the
+    /// first rule, so it never covers writing): name + Tag No. from the shelf.</summary>
+    private void DrawBookTag()
+    {
+        Font f = Logbook.UI.PaperStyle.Jost;
+        float w = Mathf.Min(PageGeometry.Width - 2 * PageGeometry.MarginX, f.GetStringSize(BookTag.Name, HorizontalAlignment.Left, -1, 26).X + 210);
+        var r = new Rect2(PageGeometry.Width - w - 44, PageGeometry.FirstRuleY + 4, w, PageGeometry.TagRoom - 10);
+        var box = Logbook.UI.PaperStyle.Box(new Color("F5EAD4"), 2, 3);
+        box.SetCornerRadiusAll(12);
+        DrawStyleBox(box, r);
+        Vector2 hole = r.Position + new Vector2(24, r.Size.Y / 2);
+        DrawCircle(hole, 8, new Color("5C3526"));
+        DrawArc(hole, 8, 0, Mathf.Tau, 16, new Color("29282A"), 1.5f, true);
+        DrawLine(hole - new Vector2(6, 2), new Vector2(r.Position.X - 40, r.Position.Y - 30), new Color("A93A38"), 2.5f, true);   // the string
+        DrawString(f, r.Position + new Vector2(44, r.Size.Y / 2 + 9), BookTag.Name, HorizontalAlignment.Left, w - 190, 26, new Color("29282A"));
+        DrawString(f, new Vector2(r.End.X - 140, r.Position.Y + r.Size.Y / 2 + 7), $"TAG No. {BookTag.Tag:000}", HorizontalAlignment.Right, 124, 17, new Color("A93A38"));
+    }
+
     /// <summary>Folded-in corner with an arrow: the page-turn button.</summary>
+    // ---- Paper pattern mesh (cached) ------------------------------------------
+
+    private static ArrayMesh _pattern;
+    private static string _patternKey = "";
+
+    /// <summary>The paper pattern of the current page size and paper kind as one
+    /// triangle mesh (rules = thin rectangles, dots = small 8-sided disks).
+    /// Built once, rebuilt only when the page size or the paper changes.</summary>
+    private static ArrayMesh PatternMesh()
+    {
+        string key = $"{PageGeometry.Width}x{PageGeometry.Height}:{PaperPattern.Kind}";
+        if (_pattern != null && key == _patternKey) return _pattern;
+        _patternKey = key;
+
+        var verts = new List<Vector2>();
+        var colors = new List<Color>();
+        void Quad(Vector2 a, Vector2 b, float width, Color c)
+        {
+            Vector2 n = (b - a).Normalized().Orthogonal() * (width / 2f);
+            Vector2[] q = { a - n, b - n, b + n, a - n, b + n, a + n };   // two triangles
+            foreach (Vector2 v in q) { verts.Add(v); colors.Add(c); }
+        }
+        foreach (var (a, b) in PaperPattern.Lines(PaperPattern.Kind))
+            Quad(a, b, a.Y == b.Y ? 1.2f : 0.8f, RuleColor);
+        var dot = new Color(RuleColor, 0.9f);
+        foreach (Vector2 d in PaperPattern.Dots(PaperPattern.Kind))
+            for (int k = 0; k < 8; k++)   // a disk = 8 thin triangles around its center
+            {
+                verts.Add(d); colors.Add(dot);
+                verts.Add(d + Vector2.FromAngle(Mathf.Tau * k / 8f) * 1.8f); colors.Add(dot);
+                verts.Add(d + Vector2.FromAngle(Mathf.Tau * (k + 1) / 8f) * 1.8f); colors.Add(dot);
+            }
+        if (PaperPattern.HasMargin(PaperPattern.Kind))
+            Quad(new Vector2(PageGeometry.MarginX, PageGeometry.FirstRuleY - PageGeometry.Rule),
+                 new Vector2(PageGeometry.MarginX, PageGeometry.LastRuleY), 1.5f, MarginColor);
+
+        _pattern = new ArrayMesh();
+        if (verts.Count == 0) return _pattern;          // blank paper: nothing to draw
+        var arrays = new Godot.Collections.Array();
+        arrays.Resize((int)Mesh.ArrayType.Max);
+        arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
+        arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
+        _pattern.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return _pattern;
+    }
+
     private void DrawTurnCorner(bool left)
     {
         float h = PageGeometry.Height, c = PageGeometry.CornerSize, w = PageGeometry.Width;

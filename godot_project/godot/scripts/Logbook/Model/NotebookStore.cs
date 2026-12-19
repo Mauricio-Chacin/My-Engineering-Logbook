@@ -12,7 +12,7 @@ namespace MyEngineeringLogbook.Logbook.Model;
 /// </summary>
 public static class NotebookStore
 {
-    public static string Root => ProjectSettings.GlobalizePath("user://logbook");
+    public static string Root => Shelf.Library.Folder;   // the logbook in use (see Shelf/Library)
     public static string ImagesDir => Path.Combine(Root, "images");
     private static string FilePath => Path.Combine(Root, "notebook.json");
 

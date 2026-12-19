@@ -39,8 +39,9 @@ public static class Fonts
     /// <summary>The look each "Make" option gives to its paragraph.</summary>
     public static TextStyle Preset(BlockKind kind) => kind switch
     {
-        BlockKind.Title => new TextStyle { Face = FontFace.Abril, Size = 40, Color = "#A93A38" },
-        BlockKind.Subtitle => new TextStyle { Face = FontFace.Hand, Size = 24, Color = "#2F7690" },
+        // sizes follow the logbook size (TextStyle.Scaled); the max keeps a title on 2 ruled lines
+        BlockKind.Title => new TextStyle { Face = FontFace.Abril, Size = TextStyle.Scaled(40, 46), Color = "#A93A38" },
+        BlockKind.Subtitle => new TextStyle { Face = FontFace.Hand, Size = TextStyle.Scaled(24, 46), Color = "#2F7690" },
         _ => TextStyle.Default,
     };
 }

@@ -63,7 +63,15 @@ public class LogbookSession
             TextLayout.Layout(e);                    // updates PageCount for the new page size
             next = e.LastPage + 1;
         }
-        Text.Relayout();
+        // A still-empty entry takes the new default sizes (written text keeps its size).
+        bool empty = true;
+        foreach (Paragraph para in Current.Paragraphs) if (para.Length > 0) empty = false;
+        if (empty && !Current.Sealed)
+            foreach (Paragraph para in Current.Paragraphs)
+                foreach (Run r in para.Runs)
+                    r.Style = Fonts.Preset(para.Kind) with { Color = r.Style.Color };
+        if (empty) Text.Attach(Current);
+        else Text.Relayout();
         Changed?.Invoke();
     }
 

@@ -34,6 +34,7 @@ public partial class LogbookScreen : Node
     private AppSettings _settings;
     private Toolbar _toolbar;
     private CanvasLayer _ui;
+    private CaretOverlay _caret;
     private Label _status, _hint;
     private Timer _blink, _autosave, _statusTimer;
     private int _left;                 // page number shown on the left
@@ -53,7 +54,12 @@ public partial class LogbookScreen : Node
 
         _ui = new CanvasLayer { Layer = 2, Visible = false };
         AddChild(_ui);
-        _toolbar = new Toolbar();
+        // The caret is drawn on screen over the page (cheap blinking), under the toolbar.
+        _caret = new CaretOverlay { Where = CaretOnScreen };
+        _ui.AddChild(_caret);
+        // Icons are drawn smaller than their 96 px pictures (and the toolbar is
+        // scaled with the page): mipmaps keep them smooth instead of pixelated.
+        _toolbar = new Toolbar { TextureFilter = CanvasItem.TextureFilterEnum.LinearWithMipmaps };
         _ui.AddChild(_toolbar);
         _toolbar.Setup(_session, _settings);
         _toolbar.PictureRequested += AskForPicture;
@@ -70,8 +76,7 @@ public partial class LogbookScreen : Node
 
         _blink = AddTimer(0.53, false, () =>
         {
-            _rig.LeftCanvas.ShowCaret = _rig.RightCanvas.ShowCaret = !_rig.LeftCanvas.ShowCaret;
-            if (_session.Items.Current == Tool.Text) _rig.InvalidatePages();
+            _caret.BlinkOn = !_caret.BlinkOn;          // only the caret line redraws, not the pages
         });
         _autosave = AddTimer(1.0, true, () =>
         {
@@ -81,6 +86,18 @@ public partial class LogbookScreen : Node
         _statusTimer = AddTimer(6.0, true, () => _status.Visible = false);
 
         GetViewport().SizeChanged += OnViewportResized;
+        ShowSpread(SpreadFor(_session.Text.CaretRect().page));
+    }
+
+    /// <summary>Another logbook was taken from the shelf: load its pages
+    /// (Shelf.Library.Folder now points at its folder).</summary>
+    public void Reload()
+    {
+        _session.Changed -= OnSessionChanged;
+        _session = new LogbookSession(NotebookStore.Load());
+        _session.Changed += OnSessionChanged;
+        _rig.LeftCanvas.Session = _rig.RightCanvas.Session = _session;
+        _toolbar.SetSession(_session);
         ShowSpread(SpreadFor(_session.Text.CaretRect().page));
     }
 
@@ -354,6 +371,19 @@ public partial class LogbookScreen : Node
         FollowCaret();
     }
 
+    /// <summary>Where the caret is on screen (for <see cref="CaretOverlay"/>): hidden while
+    /// moving or flipping, when another tool is picked, or when its page is not open.</summary>
+    private (bool, Vector2, Vector2) CaretOnScreen()
+    {
+        if (_state != State.Editing || _flipping || _session.Items.Current != Tool.Text) return (false, default, default);
+        var (page, top, height) = _session.Text.CaretRect();
+        if (!_session.CanEdit(page) || (page != _left && page != _left + 1)) return (false, default, default);
+        bool left = page == _left;
+        Vector2 a = _camera.UnprojectPosition(_rig.PageToWorld(left, top));
+        Vector2 b = _camera.UnprojectPosition(_rig.PageToWorld(left, top + new Vector2(0, height)));
+        return (true, a, b);
+    }
+
     /// <summary>Typing past the end of the right page turns the page by itself.</summary>
     public void FollowCaret()
     {
@@ -364,7 +394,7 @@ public partial class LogbookScreen : Node
 
     private void OnSessionChanged()
     {
-        _rig.LeftCanvas.ShowCaret = _rig.RightCanvas.ShowCaret = true;   // caret visible right after typing
+        _caret.BlinkOn = true;                     // caret visible right after typing
         _blink.Start();
         _rig.InvalidatePages();
         _toolbar.Refresh();
@@ -412,7 +442,7 @@ public partial class LogbookScreen : Node
         var (caretPage, caretTop, _) = _session.Text.CaretRect();
         int page = caretPage >= _left && caretPage <= _left + 1 && _session.CanEdit(caretPage) ? caretPage
                  : _session.CanEdit(_left) ? _left : _left + 1;
-        float y = page == caretPage ? caretTop.Y : PageGeometry.FirstRuleY;
+        float y = page == caretPage ? caretTop.Y : PageGeometry.TextTop(page);
         _session.Items.AddImage(page, file, new Vector2(img.GetWidth(), img.GetHeight()), y);
         _toolbar.Refresh();
     }

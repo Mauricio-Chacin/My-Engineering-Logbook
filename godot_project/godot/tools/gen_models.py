@@ -441,24 +441,19 @@ def make_chair():
 
 
 def make_bookshelf():
+    """Empty wooden bookshelf against the right wall (open side faces -X).
+    The user's logbooks are placed on its 5 shelves by the app
+    (scripts/Shelf/ShelfBooks.cs), so the model has no books of its own."""
     m = Model(outline=0.006)
     W, H, D = 0.35, 1.9, 1.1      # deep along Z: it stands against the right wall
-    m.add("teal", box((W, 0.03, D), (0, 0.015, 0)), outline=True)
-    m.add("teal", box((W, 0.03, D), (0, H - 0.015, 0)), outline=True)
-    m.add("teal", box((W, H, 0.03), (0, H / 2, -D / 2 + 0.015)), outline=True)
-    m.add("teal", box((W, H, 0.03), (0, H / 2, D / 2 - 0.015)), outline=True)
-    m.add("wood_dark", box((0.02, H, D), (0.16, H / 2, 0)), outline=True)
-    colors = ["red", "sky", "moss", "coral", "snow", "sand", "pink", "paper"]
-    rng = np.random.default_rng(7)
+    m.add("shelf_wood", box((W, 0.03, D), (0, 0.015, 0)), outline=True)
+    m.add("shelf_wood", box((W, 0.03, D), (0, H - 0.015, 0)), outline=True)
+    m.add("shelf_wood", box((W, H, 0.03), (0, H / 2, -D / 2 + 0.015)), outline=True)
+    m.add("shelf_wood", box((W, H, 0.03), (0, H / 2, D / 2 - 0.015)), outline=True)
+    m.add("shelf_back", box((0.02, H, D), (0.16, H / 2, 0)), outline=True)
     for s in range(5):
         y = 0.03 + s * 0.37
-        m.add("teal", box((W, 0.025, D), (0, y, 0)))
-        z = -D / 2 + 0.05
-        while z < D / 2 - 0.08:
-            t = rng.uniform(0.025, 0.05)
-            h = rng.uniform(0.20, 0.30)
-            m.add(colors[rng.integers(len(colors))], box((0.24, h, t), (0.02, y + 0.012 + h / 2, z + t / 2)))
-            z += t + 0.004
+        m.add("shelf_light", box((W, 0.025, D), (0, y, 0)), outline=True)
     return m
 
 
@@ -554,6 +549,9 @@ def make_logbook_band():
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
     PAL["brick_band"] = "#47454A"
+    PAL["shelf_wood"] = "#8B5A3C"     # bookshelf (matches the approved mockups)
+    PAL["shelf_light"] = "#A87452"
+    PAL["shelf_back"] = "#5C3526"
     PAL["mustard"] = "#D9A93C"        # yellow paint / smiley sticker
     PAL["snow_dim"] = "#F0C9B8"       # light text on the red sticker header
     PAL["mat_fine"] = "#4A6A58"       # faint 1 cm lines on the cutting mat     # elastic band: a touch lighter than the cover so it reads

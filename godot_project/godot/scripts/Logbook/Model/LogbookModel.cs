@@ -31,8 +31,17 @@ public record struct TextStyle
 
     public static TextStyle Default => new()
     {
-        Face = FontFace.Jost, Size = 19, Color = "#29282A",
+        Face = FontFace.Jost, Size = Scaled(19, 23), Color = "#29282A",
     };
+
+    /// <summary>Base font sizes follow the logbook size: 1 for a standard
+    /// (A5-ish) page, smaller for small books, bigger for big ones
+    /// (set by PageGeometry.SetFromCover).</summary>
+    public static float SizeScale { get; set; } = 1f;
+
+    /// <summary>A default size scaled to the logbook, but never above "max"
+    /// (the biggest size that still fits the same number of ruled lines).</summary>
+    public static int Scaled(int baseSize, int max) => System.Math.Min(max, Godot.Mathf.RoundToInt(baseSize * SizeScale));
 }
 
 /// <summary>A stretch of text with one style.</summary>
