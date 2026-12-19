@@ -113,6 +113,11 @@ def icons(out):
         d.ellipse(P((c[0] - 9, c[1] - 9), (c[0] + 9, c[1] + 9)), outline=INK, width=6 * S)
     line(d, [(28, 29), (28, 67)], 6); line(d, [(70, 43), (70, 50), (32, 66)], 6)
     done(im, f"{out}/git.png")
+    # zoom lens
+    im, d = canvas()
+    d.ellipse(P((14, 14), (62, 62)), outline=INK, width=7 * S)
+    line(d, [(56, 56), (82, 82)], 10); line(d, [(28, 38), (48, 38)], 5); line(d, [(38, 28), (38, 48)], 5)
+    done(im, f"{out}/zoom.png")
     # chevron (dropdown marker) and page arrows
     im, d = canvas(); d.polygon(P((24, 36), (72, 36), (48, 64)), fill=INK); done(im, f"{out}/chevron.png")
 

@@ -19,8 +19,12 @@ public partial class BookRig : Node3D
 {
     // Must match tools/gen_models.py (BOOK_W, BOOK_D, COVER_T, BLOCK_T).
     private const float CoverT = 0.003f, BlockT = 0.008f;
-    private const float PageW = 0.144f, PageD = 0.202f, Gutter = 0.002f;
-    public const float PageWidth = PageW, SpreadWidth = 2 * (PageW + Gutter);   // meters
+    private const float Gutter = 0.002f;
+    // Page size in meters: follows the logbook size (see SetPageSize).
+    private static float PageW = 0.144f, PageD = 0.202f;
+    public static float PageWidth => PageW;
+    public static float PageDepth => PageD;
+    public static float SpreadWidth => 2 * (PageW + Gutter);   // meters
     private const float Top = CoverT + BlockT;               // page surface height
     private const float ClosedAngle = -Mathf.Pi;
 
@@ -29,7 +33,7 @@ public partial class BookRig : Node3D
 
     private Node3D _back, _hinge, _front, _band, _sheet;
     private SubViewport _leftVp, _rightVp;
-    private MeshInstance3D _leftCard, _rightCard, _sheetFront, _sheetBack;
+    private MeshInstance3D _leftCard, _rightCard, _sheetFront, _sheetBack, _leftPage, _rightPage;
     private StandardMaterial3D _leftMat, _rightMat;
     private float _open;     // 0 = closed, 1 = open
 
@@ -42,6 +46,14 @@ public partial class BookRig : Node3D
         _front = Instance("logbook_front", _hinge);
         _front.Position = new Vector3(0, -Top, 0);
         ToonMaterials.Apply(this);
+        _shape.AddPart(_back, +1);
+        _shape.AddPart(_band, +1);
+        _shape.AddPart(_front, -1);
+        // Customizable cover skins (color, paint, material, stickers).
+        FrontSkin = new CoverSkin(false, 2 * Top);
+        BackSkin = new CoverSkin(true, 2 * Top);
+        _front.AddChild(FrontSkin);
+        _back.AddChild(BackSkin);
 
         (_leftVp, LeftCanvas) = MakePage("LeftPage");
         (_rightVp, RightCanvas) = MakePage("RightPage");
@@ -50,8 +62,8 @@ public partial class BookRig : Node3D
         float leftX0 = -Gutter - PageW, rightX0 = Gutter;
         _leftMat = Unshaded(_leftVp.GetTexture());
         _rightMat = Unshaded(_rightVp.GetTexture());
-        Quad(_front, leftX0, Top + 0.0004f, _leftMat, up: true);
-        Quad(_back, rightX0, Top + 0.0004f, _rightMat, up: true);
+        _leftPage = Quad(_front, leftX0, Top + 0.0004f, _leftMat, up: true);
+        _rightPage = Quad(_back, rightX0, Top + 0.0004f, _rightMat, up: true);
         _leftCard = Quad(_front, leftX0, Top + 0.0007f, Unshaded(null), up: true);
         _rightCard = Quad(_back, rightX0, Top + 0.0007f, Unshaded(null), up: true);
         _leftCard.Visible = _rightCard.Visible = false;
@@ -63,6 +75,64 @@ public partial class BookRig : Node3D
         _sheetBack = Quad(_sheet, rightX0, 0, Unshaded(null), up: false);
 
         SetOpenAmount(0f);
+    }
+
+    // ---- Shape (Customize > Measurements) ------------------------------------
+
+    private readonly BookShape _shape = new();
+    private Vector3 _size = new(BookShape.W0, BookShape.D0, BookShape.R0);   // (width, depth, corner) in meters
+    private Tween _morph;
+
+    /// <summary>Current cover width / depth (meters).</summary>
+    public float CoverWidth => _size.X;
+    public CoverSkin FrontSkin { get; private set; }
+    public CoverSkin BackSkin { get; private set; }
+    public CoverSkin Skin(int side) => side == 0 ? FrontSkin : BackSkin;
+    /// <summary>Height of the closed book's top cover above its base.</summary>
+    public const float ClosedHeight = 2 * Top;
+    public float CoverDepth => _size.Y;
+
+    /// <summary>Reshapes the book right away (meters).</summary>
+    public void SetShape(float width, float depth, float corner)
+    {
+        _size = new Vector3(width, depth, corner);
+        _shape.Apply(width, depth, corner);
+        FrontSkin?.Rebuild(width, depth, corner);
+        BackSkin?.Rebuild(width, depth, corner);
+    }
+
+    /// <summary>Smoothly reshapes the book over some seconds.</summary>
+    public void MorphShape(float width, float depth, float corner, float seconds)
+    {
+        _morph?.Kill();
+        Vector3 from = _size, to = new(width, depth, corner);
+        _morph = CreateTween();
+        _morph.TweenMethod(Callable.From<float>(t =>
+        {
+            Vector3 v = from.Lerp(to, t);
+            SetShape(v.X, v.Y, v.Z);
+        }), 0f, 1f, seconds).SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
+    }
+
+    /// <summary>
+    /// New page size (meters). Rebuilds the 6 page quads and the page textures'
+    /// drawing area (page units come from PageGeometry, set by the caller).
+    /// </summary>
+    public void SetPageSize(float width, float depth)
+    {
+        PageW = width;
+        PageD = depth;
+        float leftX0 = -Gutter - PageW, rightX0 = Gutter;
+        _leftPage.Mesh = QuadMesh(leftX0, Top + 0.0004f, true);
+        _rightPage.Mesh = QuadMesh(rightX0, Top + 0.0004f, true);
+        _leftCard.Mesh = QuadMesh(leftX0, Top + 0.0007f, true);
+        _rightCard.Mesh = QuadMesh(rightX0, Top + 0.0007f, true);
+        _sheetFront.Mesh = QuadMesh(rightX0, 0, true);
+        _sheetBack.Mesh = QuadMesh(rightX0, 0, false);
+        var units = (Vector2I)PageGeometry.Size;
+        _leftVp.Size2DOverride = _rightVp.Size2DOverride = units;
+        LeftCanvas.Size = RightCanvas.Size = PageGeometry.Size;
+        InvalidatePages();
     }
 
     // ---- Opening -----------------------------------------------------------
@@ -102,7 +172,7 @@ public partial class BookRig : Node3D
     public void SetPagePixelSize(Vector2 pixels)
     {
         var size = new Vector2I(Mathf.RoundToInt(pixels.X), Mathf.RoundToInt(pixels.Y));
-        size = size.Clamp(new Vector2I(200, 280), new Vector2I(2400, 3360));
+        size = size.Clamp(new Vector2I(120, 120), new Vector2I(3200, 3360));
         _leftVp.Size = _rightVp.Size = size;
         InvalidatePages();
     }
@@ -116,6 +186,17 @@ public partial class BookRig : Node3D
         var f = crisp ? BaseMaterial3D.TextureFilterEnum.Nearest : BaseMaterial3D.TextureFilterEnum.Linear;
         _leftMat.TextureFilter = _rightMat.TextureFilter = f;
     }
+
+    /// <summary>World point of a page point (page units) on the left or right page.</summary>
+    public Vector3 PageToWorld(bool leftPage, Vector2 p)
+    {
+        float x0 = leftPage ? -Gutter - PageW : Gutter;
+        Vector2 uv = p / PageGeometry.Size;
+        return _back.GlobalTransform * new Vector3(x0 + uv.X * PageW, Top, -PageD / 2 + uv.Y * PageD);
+    }
+
+    /// <summary>World point on the page surface at the spine center.</summary>
+    public Vector3 SurfaceOrigin => _back.GlobalTransform * new Vector3(0, Top, 0);
 
     /// <summary>World-space corners of the open spread (for placing the toolbar).</summary>
     public Vector3 SpreadCorner(bool left, bool top)
@@ -237,6 +318,13 @@ public partial class BookRig : Node3D
     /// </summary>
     private static MeshInstance3D Quad(Node3D parent, float x0, float y, Material mat, bool up)
     {
+        var mi = new MeshInstance3D { Mesh = QuadMesh(x0, y, up), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
+        parent.AddChild(mi);
+        return mi;
+    }
+
+    private static Mesh QuadMesh(float x0, float y, bool up)
+    {
         float x1 = x0 + PageW, z0 = -PageD / 2, z1 = PageD / 2;
         var st = new SurfaceTool();
         st.Begin(Mesh.PrimitiveType.Triangles);
@@ -251,8 +339,6 @@ public partial class BookRig : Node3D
             st.SetUV(uv[i]);
             st.AddVertex(p[i]);
         }
-        var mi = new MeshInstance3D { Mesh = st.Commit(), MaterialOverride = mat, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off };
-        parent.AddChild(mi);
-        return mi;
+        return st.Commit();
     }
 }

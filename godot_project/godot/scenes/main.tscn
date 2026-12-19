@@ -22,6 +22,10 @@
 [ext_resource type="FontFile" path="res://assets/fonts/AbrilFatface-Regular.ttf" id="e20"]
 [ext_resource type="FontFile" path="res://assets/fonts/Fraunces-Variable.ttf" id="e21"]
 [ext_resource type="FontFile" path="res://assets/fonts/Jost-Variable.ttf" id="e22"]
+[ext_resource type="PackedScene" path="res://assets/models/ruler.glb" id="e23"]
+[ext_resource type="PackedScene" path="res://assets/models/sticker_pack.glb" id="e24"]
+[ext_resource type="PackedScene" path="res://assets/models/palette.glb" id="e25"]
+[ext_resource type="PackedScene" path="res://assets/models/paper_organizer.glb" id="e26"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -290,14 +294,26 @@ mesh = SubResource("QuadMesh_28")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -1.18)
 
 [node name="Laptop" type="Node3D" parent="Room" instance=ExtResource("e6")]
-transform = Transform3D(0.99281, 0, 0.11971, 0, 1, 0, -0.11971, 0, 0.99281, -0.5, 0.74, -1.23)
+transform = Transform3D(0.99281, 0, 0.11971, 0, 1, 0, -0.11971, 0, 0.99281, -0.6, 0.74, -1.23)
 
 [node name="Logbook" type="Node3D" parent="Room"]
-transform = Transform3D(0.98384, 0, -0.17903, 0, 1, 0, 0.17903, 0, 0.98384, -0.0738, 0.74, -1.1134)
+transform = Transform3D(0.98384, 0, -0.17903, 0, 1, 0, 0.17903, 0, 0.98384, -0.27, 0.74, -1.1134)
 script = ExtResource("e4")
 
 [node name="CuttingBoard" type="Node3D" parent="Room" instance=ExtResource("e7")]
-transform = Transform3D(0.9982, 0, -0.059964, 0, 1, 0, 0.059964, 0, 0.9982, 0.5, 0.74, -1.2)
+transform = Transform3D(0.9982, 0, -0.059964, 0, 1, 0, 0.059964, 0, 0.9982, 0.42, 0.74, -1.2)
+
+[node name="Ruler" parent="Room/CuttingBoard" instance=ExtResource("e23")]
+transform = Transform3D(0.90045, 0, -0.43497, 0, 1, 0, 0.43497, 0, 0.90045, -0.245, 0.0045, -0.11)
+
+[node name="StickerPack" parent="Room/CuttingBoard" instance=ExtResource("e24")]
+transform = Transform3D(0.99680, 0, 0.07991, 0, 1, 0, -0.07991, 0, 0.99680, 0.245, 0.0045, -0.11)
+
+[node name="Palette" parent="Room/CuttingBoard" instance=ExtResource("e25")]
+transform = Transform3D(0.98877, 0, -0.14944, 0, 1, 0, 0.14944, 0, 0.98877, -0.245, 0.0045, 0.11)
+
+[node name="PaperOrganizer" parent="Room/CuttingBoard" instance=ExtResource("e26")]
+transform = Transform3D(0.99875, 0, -0.04998, 0, 1, 0, 0.04998, 0, 0.99875, 0.245, 0.0045, 0.11)
 
 [node name="Chair" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e8")]
 transform = Transform3D(0.98877, 0, 0.14944, 0, 1, 0, -0.14944, 0, 0.98877, 0, 0, 0.4)
@@ -320,19 +336,19 @@ transform = Transform3D(-0.33292, 0, 0.72744, 0, 0.8, 0, -0.72744, 0, -0.33292, 
 [node name="Menu" type="Node3D" parent="."]
 
 [node name="Settings" parent="Menu" instance=ExtResource("e2")]
-transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, -0.5, 1, -1.23)
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, -0.6, 1, -1.23)
 Id = "settings"
 Title = "Settings"
 PaperTexture = ExtResource("e17")
 
 [node name="Log" parent="Menu" instance=ExtResource("e2")]
-transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0, 0.9, -1.1)
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, -0.17, 0.9, -1.1)
 Id = "log"
 Title = "Log"
 PaperTexture = ExtResource("e18")
 
 [node name="Custom" parent="Menu" instance=ExtResource("e2")]
-transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0.5, 0.9, -1.2)
+transform = Transform3D(1, 0, 0, 0, 0.99281, 0.11971, 0, -0.11971, 0.99281, 0.42, 0.9, -1.25)
 Id = "custom"
 Title = "Custom"
 PaperTexture = ExtResource("e19")

@@ -61,4 +61,12 @@ public partial class AccordionMenu : VBoxContainer
     private Color StripColor(Control c) => _strips.IndexOf(c) % 2 == 0 ? PaperStyle.Paper : PaperStyle.PaperDark;
 
     public void Close() => Visible = false;
+
+    /// <summary>Removes every strip (used to rebuild a menu whose choices changed).</summary>
+    public void Clear()
+    {
+        foreach (Control c in _strips) { RemoveChild(c); c.QueueFree(); }
+        _strips.Clear();
+        _options.Clear();
+    }
 }

@@ -18,6 +18,8 @@ public partial class Toolbar : Control
 {
     public event Action PictureRequested;
     public event Action DoneRequested;
+    public event Action StickerImportRequested;
+    public event Action ZoomRequested;
 
     private LogbookSession _s;
     private AppSettings _settings;
@@ -28,6 +30,18 @@ public partial class Toolbar : Control
     private Label _size;
     private ColorRect _colorSwatch, _highlightSwatch;
     private Control _menuLayer;
+    private AccordionMenu _stickerMenu;
+    private WashiTape _tape;
+    private HFlowContainer _row;
+    private Control _done;
+    private Button _zoom;
+    private float _width = 1400;        // toolbar width in page units (two pages)
+
+    /// <summary>Soft highlighter colors (drawn see-through, so text stays readable).</summary>
+    public static readonly string[] HighlightPalette =
+        { "#F7E08A", "#F9C99B", "#F4B6C2", "#D7C4F0", "#AED6F1", "#B9E3C6" };
+
+    public string HighlightPaletteFirst() => HighlightPalette[0];
 
     private static readonly string[] Palette =
         { "#29282A", "#A93A38", "#CE6B59", "#D97688", "#2F7690", "#3C89A4", "#3A5849", "#9CA372", "#A68577", "#F3D46B" };
@@ -39,10 +53,16 @@ public partial class Toolbar : Control
         Size = new Vector2(1480, 110);
         MouseFilter = MouseFilterEnum.Ignore;
 
-        var tape = new WashiTape { Position = new Vector2(0, 6), Size = new Vector2(1400, 96) };
-        AddChild(tape);
-        var row = new HBoxContainer { Position = new Vector2(26, 20), MouseFilter = MouseFilterEnum.Ignore };
-        row.AddThemeConstantOverride("separation", 7);
+        _tape = new WashiTape { Position = new Vector2(0, 6), Size = new Vector2(1400, 96) };
+        AddChild(_tape);
+        // A flow container lays the chips out in one row, or in more rows when
+        // the toolbar is narrow (one page at a time, see SetCompact).
+        var row = new HFlowContainer { Position = new Vector2(26, 20), Size = new Vector2(4000, 56), MouseFilter = MouseFilterEnum.Ignore };
+        row.AddThemeConstantOverride("h_separation", 5);
+        row.AddThemeConstantOverride("v_separation", 10);
+        row.Resized += FitTape;
+        row.SortChildren += FitTape;           // a chip changed width (e.g. "Aa hand")
+        _row = row;
         AddChild(row);
         _menuLayer = new Control { MouseFilter = MouseFilterEnum.Ignore };
         AddChild(_menuLayer);
@@ -51,10 +71,10 @@ public partial class Toolbar : Control
         Button make = Chip(row, "MAKE", "chevron", iconRight: true);
         Menu(make, m =>
         {
-            m.AddOption("Title", () => _s.Text.SetKind(BlockKind.Title), () => _s.Text.CaretParagraph.Kind == BlockKind.Title, PaperStyle.Abril, 28);
-            m.AddOption("Subtitle", () => _s.Text.SetKind(BlockKind.Subtitle), () => _s.Text.CaretParagraph.Kind == BlockKind.Subtitle, GD.Load<FontFile>(Fonts.Files[FontFace.Hand]), 22);
-            m.AddOption("•  List", () => _s.Text.SetKind(BlockKind.List), () => _s.Text.CaretParagraph.Kind == BlockKind.List);
-            m.AddOption("Regular text", () => _s.Text.SetKind(BlockKind.Body), () => _s.Text.CaretParagraph.Kind == BlockKind.Body);
+            m.AddOption("Title", () => _s.Text.MakeNext(BlockKind.Title), () => _s.Text.CaretParagraph.Kind == BlockKind.Title, PaperStyle.Abril, 28);
+            m.AddOption("Subtitle", () => _s.Text.MakeNext(BlockKind.Subtitle), () => _s.Text.CaretParagraph.Kind == BlockKind.Subtitle, GD.Load<FontFile>(Fonts.Files[FontFace.Hand]), 22);
+            m.AddOption("•  List", () => _s.Text.MakeNext(BlockKind.List), () => _s.Text.CaretParagraph.Kind == BlockKind.List);
+            m.AddOption("Regular text", () => _s.Text.MakeNext(BlockKind.Body), () => _s.Text.CaretParagraph.Kind == BlockKind.Body);
         });
 
         // Font
@@ -79,15 +99,21 @@ public partial class Toolbar : Control
         _bold = Toggle(row, "B", () => Style(s => s with { Bold = !s.Bold }));
         _italic = Toggle(row, "I", () => Style(s => s with { Italic = !s.Italic }));
         _underline = Toggle(row, "U", () => Style(s => s with { Underline = !s.Underline }));
+        _underline.AddChild(new ColorRect { Color = PaperStyle.Ink, Position = new Vector2(16, 42), Size = new Vector2(14, 2), MouseFilter = MouseFilterEnum.Ignore });
+        _bold.TooltipText = "Bold (Ctrl+B)";
+        _italic.TooltipText = "Italic (Ctrl+I)";
+        _underline.TooltipText = "Underline (Ctrl+U)";
         Gap(row);
 
         // Colors (color-wheel pickers)
         Button color = Chip(row, null, "text_color");
         _colorSwatch = Swatch(color);
-        color.Pressed += () => PickColor(color, _s.Text.TypingStyle.Color, c => Style(s => s with { Color = c }), false);
+        color.TooltipText = "Text color (stays until you change it)";
+        color.Pressed += () => PickColor(color, _s.Text.TypingStyle.Color, c => { _s.Items.Current = Tool.Text; _s.Text.SetColor(c); }, false, Palette);
         Button hl = Chip(row, null, "highlight");
         _highlightSwatch = Swatch(hl);
-        hl.Pressed += () => PickColor(hl, _s.Text.TypingStyle.Highlight ?? "#F3D46B", c => Style(s => s with { Highlight = c }), true);
+        hl.TooltipText = "Highlight (stays until you pick \"No highlight\")";
+        hl.Pressed += () => PickColor(hl, _s.Text.TypingStyle.Highlight ?? HighlightPalette[0], c => { _s.Items.Current = Tool.Text; _s.Text.SetHighlight(c); }, true, HighlightPalette);
 
         // Align
         Button align = Chip(row, null, "align_left");
@@ -99,40 +125,76 @@ public partial class Toolbar : Control
         });
         Gap(row);
 
-        Chip(row, null, "picture").Pressed += () => PictureRequested?.Invoke();
+        Button pic = Chip(row, null, "picture");
+        pic.TooltipText = "Insert a picture";
+        pic.Pressed += () => PictureRequested?.Invoke();
         ToolChip(row, Tool.Draw, "draw");
-        ToolChip(row, Tool.Eraser, "eraser");
+        Button eraser = ToolChip(row, Tool.Eraser, "eraser", toggles: false);
+        eraser.TooltipText = "Eraser";
+        Menu(eraser, m =>
+        {
+            m.AddOption("Erase whole drawing", () => UseTool(Tool.Eraser, () => _s.Items.ErasePartial = false), () => _s.Items.Current == Tool.Eraser && !_s.Items.ErasePartial);
+            m.AddOption("Erase parts", () => UseTool(Tool.Eraser, () => _s.Items.ErasePartial = true), () => _s.Items.Current == Tool.Eraser && _s.Items.ErasePartial);
+        }, Tool.Eraser);
         ToolChip(row, Tool.Select, "select");
         Gap(row);
 
         Button sticker = ToolChip(row, Tool.Sticker, "sticker", toggles: false);
-        Menu(sticker, m =>
-        {
-            m.AddOption("\"It works!\" seal", () => UseTool(Tool.Sticker, () => _s.Items.StickerId = "it_works"));
-            m.AddOption("\"Tested\" stamp", () => UseTool(Tool.Sticker, () => _s.Items.StickerId = "tested"));
-        });
+        sticker.TooltipText = "Stickers";
+        Menu(sticker, m => { _stickerMenu = m; FillStickerMenu(); }, Tool.Sticker);
         Button line = ToolChip(row, Tool.Line, "line", toggles: false);
         Menu(line, m =>
         {
             m.AddOption("Line", () => UseTool(Tool.Line, () => _s.Items.Arrow = false));
             m.AddOption("Arrow", () => UseTool(Tool.Line, () => _s.Items.Arrow = true));
-        });
+        }, Tool.Line);
         Button shape = ToolChip(row, Tool.Shape, "shape", toggles: false);
         Menu(shape, m =>
         {
             foreach (ShapeKind k in Enum.GetValues<ShapeKind>())
                 m.AddOption(k.ToString(), () => UseTool(Tool.Shape, () => _s.Items.Shape = k), () => _s.Items.Current == Tool.Shape && _s.Items.Shape == k);
-        });
+        }, Tool.Shape);
+        Gap(row);
+
+        _zoom = Chip(row, null, "zoom");
+        _zoom.ToggleMode = true;
+        _zoom.TooltipText = "Zoom lens (or mouse wheel; right-drag to move)";
+        _zoom.Pressed += () => ZoomRequested?.Invoke();
         Gap(row);
 
         Button git = Chip(row, null, "git", iconRight: false);
         Menu(git, BuildGitMenu);
 
         var done = new DoneSeal { Position = new Vector2(1370, -18) };
+        _done = done;
         done.Pressed += () => DoneRequested?.Invoke();
         AddChild(done);
 
         Refresh();
+    }
+
+    /// <summary>
+    /// Sticker menu: built-in stickers, your saved ones (with a small preview),
+    /// and "Add sticker" which saves a picture for later.
+    /// </summary>
+    public void FillStickerMenu()
+    {
+        _stickerMenu.Clear();
+        _stickerMenu.AddOption("\"It works!\" seal", () => UseTool(Tool.Sticker, () => _s.Items.StickerId = "it_works"));
+        _stickerMenu.AddOption("\"Tested\" stamp", () => UseTool(Tool.Sticker, () => _s.Items.StickerId = "tested"));
+        foreach (string id in StickerLibrary.Mine())
+        {
+            string label = System.IO.Path.GetFileNameWithoutExtension(id[3..]);
+            label = label.Length > 7 ? label[..^7] : label;               // drop the "_abc123" ending
+            Button b = _stickerMenu.AddOption(label.Replace('_', ' '), () => UseTool(Tool.Sticker, () => _s.Items.StickerId = id),
+                () => _s.Items.Current == Tool.Sticker && _s.Items.StickerId == id);
+            if (Image.LoadFromFile(StickerLibrary.PathOf(id)) is { } img)
+            {
+                img.Resize(36, 36, Image.Interpolation.Bilinear);
+                b.Icon = ImageTexture.CreateFromImage(img);
+            }
+        }
+        _stickerMenu.AddOption("+  Add sticker from a file...", () => StickerImportRequested?.Invoke());
     }
 
     /// <summary>Updates toggles and labels from the current style and tool.</summary>
@@ -168,6 +230,55 @@ public partial class Toolbar : Control
         _s.Text.ApplyStyle(change);
         Refresh();
     }
+
+    /// <summary>
+    /// Compact = one page wide (split screen): the chips wrap onto more rows of
+    /// tape and the DONE seal sits at the end of the tape.
+    /// </summary>
+    /// <summary>compact = one page (chips wrap). widthUnits = toolbar width in page
+    /// units: the page (or spread) width, which follows the logbook size.</summary>
+    public void SetCompact(bool compact, float widthUnits)
+    {
+        if (_compact == compact && Mathf.IsEqualApprox(_width, widthUnits)) return;
+        _compact = compact;
+        _width = widthUnits;
+        // Two pages: one row that never wraps (it is shrunk to fit instead, see FitTape).
+        // One page: the chips wrap onto more rows, and the toolbar sits above the page.
+        _row.Size = new Vector2(compact ? _width - 40 : 4000, 0);
+        FitTape();
+    }
+
+    private bool _compact;
+    private float RowRoom => _width - 70;   // space for the chips on the tape (two pages)
+
+    public void SetZoomed(bool zoomed) => _zoom.SetPressedNoSignal(zoomed);
+
+    private void FitTape()
+    {
+        if (!_compact)
+        {
+            // Measure the single row and shrink it if it is longer than the tape.
+            float used = 0;
+            foreach (Node n in _row.GetChildren())
+                if (n is Control c && c.Visible) used = Mathf.Max(used, c.Position.X + c.Size.X);
+            float k = used > RowRoom ? RowRoom / used : 1f;
+            _row.Scale = Vector2.One * k;
+            _row.Position = new Vector2(26, 20 + (1 - k) * 28);          // keep it centered on the tape
+            _tape.Size = new Vector2(_width, 96);
+            _done.Position = new Vector2(_width - 30, -18);
+            Size = new Vector2(_width + 80, 110);
+            return;
+        }
+        _row.Scale = Vector2.One;
+        _row.Position = new Vector2(26, 20);
+        float h = Mathf.Max(56, _row.Size.Y);
+        _tape.Size = new Vector2(_width, h + 40);
+        _done.Position = new Vector2(_width - 30, -18);
+        Size = new Vector2(_width + 80, h + 54);
+    }
+
+    /// <summary>Selects a sticker by id (after importing a new one).</summary>
+    public void UseSticker(string id) => UseTool(Tool.Sticker, () => _s.Items.StickerId = id);
 
     private void UseTool(Tool tool, Action configure)
     {
@@ -227,7 +338,11 @@ public partial class Toolbar : Control
         return r;
     }
 
-    private void Menu(Button chip, Action<AccordionMenu> fill)
+    /// <summary>
+    /// A chip that opens an accordion menu. If "tool" is given and that tool is
+    /// active, clicking the chip again goes back to writing instead.
+    /// </summary>
+    private void Menu(Button chip, Action<AccordionMenu> fill, Tool? tool = null)
     {
         var m = new AccordionMenu();
         _menuLayer.AddChild(m);
@@ -239,9 +354,16 @@ public partial class Toolbar : Control
             bool wasOpen = m.Visible;
             CloseMenus();
             if (wasOpen) { Refresh(); return; }
-            m.Position = chip.Position + chip.GetParent<Control>().Position + new Vector2(-4, 64);
+            if (tool != null && _s.Items.Current == tool)
+            {
+                _s.Items.Current = Tool.Text;
+                _s.Items.Select(null);
+                Refresh();
+                return;
+            }
+            m.Position = _row.Position + chip.Position * _row.Scale + new Vector2(-4, 64 * _row.Scale.Y);
             float w = Mathf.Max(300, m.GetCombinedMinimumSize().X);
-            if (m.Position.X + w > 1400) m.Position = new Vector2(1400 - w, m.Position.Y);   // keep on the book
+            if (m.Position.X + w > _width) m.Position = new Vector2(_width - w, m.Position.Y);   // keep on the book
             m.Open();
             Refresh();
         };
@@ -255,7 +377,7 @@ public partial class Toolbar : Control
         m.VisibilityChanged += () => { if (m.Visible) panel.OnOpened(); };
     }
 
-    private void PickColor(Control chip, string current, Action<string> apply, bool allowNone)
+    private void PickColor(Control chip, string current, Action<string> apply, bool allowNone, string[] presets)
     {
         CloseMenus();
         var popup = new PopupPanel();
@@ -270,8 +392,9 @@ public partial class Toolbar : Control
             SlidersVisible = false,
             HexVisible = true,
         };
-        foreach (string hex in Palette) picker.AddPreset(new Color(hex));
+        foreach (string hex in presets) picker.AddPreset(new Color(hex));
         picker.ColorChanged += c => { apply("#" + c.ToHtml(false)); Refresh(); };
+        picker.PresetsVisible = true;
         box.AddChild(picker);
         if (allowNone)
         {
