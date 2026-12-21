@@ -24,6 +24,11 @@ public partial class PageCanvas : Control
     public bool ShowCaret;
     /// <summary>Folded corners: back = bottom-left, forward = bottom-right.</summary>
     public bool ShowBack, ShowForward;
+    /// <summary>A loose sheet (the story of a finished logbook): no page number,
+    /// no symbols strip, no shade toward a spine.</summary>
+    public bool Sheet;
+    /// <summary>Where this page's pictures are (null = the logbook in use).</summary>
+    public string ImagesDir;
     /// <summary>True while the Log shows one page at a time: corner arrows are drawn horizontal.</summary>
     public static bool FlatArrows;
 
@@ -75,6 +80,12 @@ public partial class PageCanvas : Control
         float w = PageGeometry.Width, h = PageGeometry.Height;
         bool left = PageGeometry.IsLeftPage(PageNumber);
         DrawRect(new Rect2(0, 0, w, h), Paper);
+
+        if (Sheet)
+        {
+            DrawMesh(PatternMesh(), null);
+            return;
+        }
 
         // Soft shade toward the spine, so the two pages read as curved paper.
         for (int i = 0; i < 6; i++)
@@ -283,7 +294,7 @@ public partial class PageCanvas : Control
                 DrawPolyline(ShapeOutline(sh), color, sh.Width, true);
                 break;
             case ImageItem img:
-                if (Load(Model.NotebookStore.ImagesDir + "/" + img.File) is { } tex)
+                if (Load((ImagesDir ?? Model.NotebookStore.ImagesDir) + "/" + img.File) is { } tex)
                     DrawTextureRect(tex, img.Rect, false);
                 break;
             case StickerItem st:

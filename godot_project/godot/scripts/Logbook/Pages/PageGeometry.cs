@@ -33,6 +33,25 @@ public static class PageGeometry
         Model.TextStyle.SizeScale = Mathf.Clamp(Width / 700f, 0.8f, 1.25f);
     }
 
+    /// <summary>The page size in use, to put back later with <see cref="Restore"/>
+    /// (the story sheet of a finished logbook always uses the standard page).</summary>
+    public static (float w, float h, float scale) Save() => (Width, Height, Model.TextStyle.SizeScale);
+
+    public static void Restore((float w, float h, float scale) saved)
+    {
+        Width = saved.w;
+        Height = saved.h;
+        Model.TextStyle.SizeScale = saved.scale;
+    }
+
+    /// <summary>The standard 700 x 980 page (a 15 x 21 cm logbook).</summary>
+    public static void UseStandard()
+    {
+        Width = 700f;
+        Height = 980f;
+        Model.TextStyle.SizeScale = 1f;
+    }
+
     /// <summary>Distance between two ruled lines. Text lines snap to this grid.</summary>
     public const float Rule = 30f;
     /// <summary>The top band is left free for the washi-tape toolbar.</summary>

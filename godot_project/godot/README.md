@@ -197,3 +197,14 @@ to `recordings/`).
 - **Library card** (bottom, MENU tab hides it): search as you type, sort NEW TO OLD / OLD TO NEW / FAVORITES, filter by collection.
 - Code: `scripts/Shelf/` (BookshelfScreen = 3D books and camera, ShelfOverlay = 2D parts, TagPopup, LibraryCard, CollectionDropdown, DeskHints).
 - Test run: `godot -- --bench --shelf --empty` walks through it all and saves screenshots to /tmp/cs_sh*.png.
+
+## Achievements (Phase 3.2)
+
+- **The room loop:** A / D now go all the way around: desk → (D) bookshelf → back door → cork board → desk. Facing the door hides the chair. Models: `make_corkboard`, `make_door_frame`, `make_door_slab` in `tools/gen_models.py`.
+- **Done a logbook:** hover a spine on the shelf; the brass padlock ("DONE" ribbon) sits right of the star. Click it → "Finish this logbook?" → LOCK & CONTINUE. The book gets a brass clasp on its spine, opens read-only forever (no toolbar, no saving, opens on its first page), Custom is greyed out ("finished logbook"). Nothing is ever deleted.
+- **Story + polaroid (PinFlow):** the camera turns to a clear desk. Step 1: one logbook sheet with the 4 prompts (What is it? / What did you learn? / Problems you overcame / Anything else?) and the normal toolbar minus DONE, zoom and git; CONTINUE. Step 2: drop or choose a photo (PNG/JPG), fit it (zoom, rotate, drag), type the title on the polaroid base. **Pin It!** lights up once it has a photo and a title: paper and polaroid fly off, the chair turns to the board and the pin drops on. Esc during the flow = finish later (click the padlock again to resume).
+- **The board:** click the Achievements paper on the cork board. "My Achievements" plaque with the year and ‹ › arrows (each year is a fresh board; years with pins only). Each achievement = story paper + polaroid held by a red pin; the pins are joined by a red thread drawn as a sine wave: more pins = more cycles, amplitude = logbook page count, phase = month of the first pin (`SineThread.cs`). Hover = lift + title tag; click = zoom on paper, stapled polaroid and the Logbook Stats card (entries, pages, longest logging streak, times "problem" was written, pinned-on date) with **Read the logbook**. Esc goes back; D / Esc leaves the board.
+- **Exit:** the Exit paper on the back door saves everything, opens the door onto daylight and closes the app. Closing the window saves too.
+- Saved in `user://logbooks/NNN/achievement.json`, `story.json`, `story.png`, `polaroid.png`; `library.json` gains `Locked` and `PinnedOn`.
+- Code: `scripts/Achievements/` (BoardScreen = 3D board and camera, BoardCanvas = the board drawn in a SubViewport, BoardOverlay = plaque / zoom / stats, PinFlow, FinishPopup, AchArt, SineThread, Achievement).
+- Test run: `godot -- --bench --achievements --empty` seeds 10 logbooks, walks the whole flow and saves screenshots to /tmp/ach_*.png.

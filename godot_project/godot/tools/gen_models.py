@@ -237,52 +237,56 @@ def make_logbook():
 
 
 def make_corkboard():
-    """Cork board: frame, photos linked by string, two pinned logbook pages.
+    """Cork board: wood frame and the cork. It starts empty: the achievements
+    (paper + polaroid + red thread) are drawn on it by the app (Achievements/).
     The board stands in the XY plane, its face toward +Z."""
     m = Model(outline=0.004)
     W, H, T = 1.30, 0.85, 0.03
     m.add("wood_dark", box((W, H, T), (0, 0, 0)), outline=True)
     m.add("cork", box((W - 0.08, H - 0.08, 0.01), (0, 0, T / 2 + 0.002)))
-    z0 = T / 2 + 0.008
+    # a lighter top edge on the frame, like the mockup's wood grain
+    m.add("taupe", box((W - 0.02, 0.012, T + 0.002), (0, H / 2 - 0.012, 0)))
+    return m
 
-    def photo(x, y, color, tilt):
-        p = box((0.17, 0.13, 0.003), (0, 0, 0))
-        img = box((0.145, 0.095, 0.003), (0, 0.01, 0.002))
-        rot = trimesh.transformations.rotation_matrix(math.radians(tilt), [0, 0, 1])
-        for part in (p, img):
-            part.apply_transform(rot)
-            part.apply_translation((x, y, z0))
-        m.add("snow", p, outline=True)
-        m.add(color, img)
 
-    def pin(x, y):
-        m.add("red", cylinder(0.012, 0.012, (x, y, z0 + 0.01), 6, "z"))
+def make_door_frame():
+    """The back door's frame (casing), the doormat and a light switch.
+    Origin on the floor at the middle of the doorway; front faces +Z.
+    The door itself is door_slab.glb (it swings on its hinge)."""
+    m = Model(outline=0.004)
+    W, H, C, T = 0.92, 2.04, 0.07, 0.035      # doorway width / height, casing width / depth
+    m.add("snow", box((C, H + C, T), (-W / 2 - C / 2, (H + C) / 2, T / 2)), outline=True)
+    m.add("snow", box((C, H + C, T), (W / 2 + C / 2, (H + C) / 2, T / 2)), outline=True)
+    m.add("snow", box((W + 2 * C, C, T), (0, H + C / 2, T / 2)), outline=True)
+    # doorway shadow behind the slab (seen when the door opens: daylight is a separate quad)
+    m.add("ink", box((W, H, 0.004), (0, H / 2, 0.002)))
+    # doormat on the floor in front of the door
+    m.add("teal", box((0.80, 0.012, 0.46), (0, 0.006, 0.33)), outline=True)
+    m.add("pale_sky", box((0.70, 0.014, 0.012), (0, 0.007, 0.15)))
+    m.add("pale_sky", box((0.70, 0.014, 0.012), (0, 0.007, 0.51)))
+    m.add("pale_sky", box((0.012, 0.014, 0.37), (-0.35, 0.007, 0.33)))
+    m.add("pale_sky", box((0.012, 0.014, 0.37), (0.35, 0.007, 0.33)))
+    # light switch left of the door
+    m.add("snow", box((0.08, 0.12, 0.012), (-W / 2 - 0.25, 1.15, 0.006)), outline=True)
+    m.add("paper", box((0.022, 0.045, 0.014), (-W / 2 - 0.25, 1.15, 0.01)))
+    return m
 
-    def page(x, y, tilt):
-        sheet = box((0.18, 0.24, 0.002), (0, 0, 0))
-        parts = [("paper", sheet)]
-        for i in range(6):
-            parts.append(("pale_sky", box((0.14, 0.004, 0.002), (0, 0.07 - i * 0.03, 0.001))))
-        parts.append(("red", box((0.004, 0.22, 0.002), (-0.06, 0, 0.001))))
-        rot = trimesh.transformations.rotation_matrix(math.radians(tilt), [0, 0, 1])
-        for color, part in parts:
-            part.apply_transform(rot)
-            part.apply_translation((x, y, z0))
-            m.add(color, part, outline=(color == "paper"))
 
-    photos = [(-0.45, 0.22, "sky", -4), (-0.15, 0.05, "fern", 3),
-              (0.12, 0.25, "coral", -2), (0.42, 0.10, "teal", 5)]
-    for x, y, c, t in photos:
-        photo(x, y, c, t)
-    pins = [(x, y + 0.055) for x, y, _, _ in photos]
-    for p in pins:
-        pin(*p)
-    for a, b in zip(pins, pins[1:]):    # red string between the pins
-        m.add("red", beam((a[0], a[1], z0 + 0.012), (b[0], b[1], z0 + 0.012), 0.004))
-    page(-0.38, -0.22, 3)
-    page(0.20, -0.20, -4)
-    pin(-0.38, -0.12)
-    pin(0.20, -0.10)
+def make_door_slab():
+    """The door leaf. Origin = the hinge (left edge, floor); front faces +Z,
+    so a turn around Y swings it open."""
+    m = Model(outline=0.004)
+    W, H, T = 0.90, 2.02, 0.04
+    m.add("sky", box((W, H, T), (W / 2, H / 2, T / 2)), outline=True)
+    # two raised panels (a little darker) and their ink grooves
+    for y0, y1 in ((1.05, 1.86), (0.16, 0.92)):
+        m.add("teal", box((W - 0.22, y1 - y0, 0.012), (W / 2, (y0 + y1) / 2, T + 0.006)), outline=True)
+    # brass knob and its rose, on the opening side
+    m.add("mustard", cylinder(0.035, 0.012, (W - 0.09, 1.0, T + 0.006), 10, "z"))
+    m.add("mustard", cylinder(0.028, 0.05, (W - 0.09, 1.0, T + 0.035), 10, "z"), outline=True)
+    # hinges
+    for y in (0.3, 1.0, 1.7):
+        m.add("ink", box((0.02, 0.09, T + 0.006), (0.01, y, T / 2)))
     return m
 
 
@@ -548,6 +552,7 @@ def make_logbook_band():
 
 if __name__ == "__main__":
     out = sys.argv[1] if len(sys.argv) > 1 else "."
+    only = sys.argv[2:]          # optional: names of the models to rebuild (default: all)
     PAL["brick_band"] = "#47454A"
     PAL["shelf_wood"] = "#8B5A3C"     # bookshelf (matches the approved mockups)
     PAL["shelf_light"] = "#A87452"
@@ -563,5 +568,8 @@ if __name__ == "__main__":
                      ("cutting_board", make_cutting_board), ("chair", make_chair),
                      ("bookshelf", make_bookshelf), ("ruler", make_ruler),
                      ("sticker_pack", make_sticker_pack), ("palette", make_palette),
-                     ("paper_organizer", make_paper_organizer)]:
+                     ("paper_organizer", make_paper_organizer),
+                     ("door_frame", make_door_frame), ("door_slab", make_door_slab)]:
+        if only and name not in only:
+            continue
         fn().export(f"{out}/{name}.glb")

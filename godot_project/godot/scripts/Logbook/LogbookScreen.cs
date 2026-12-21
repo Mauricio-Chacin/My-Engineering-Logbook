@@ -43,6 +43,15 @@ public partial class LogbookScreen : Node
 
     public LogbookSession Session => _session;
 
+    /// <summary>The logbook on the desk is finished (locked): it opens for
+    /// reading only. No toolbar, no typing, nothing is saved.</summary>
+    public bool ReadOnly
+    {
+        get => _readOnly;
+        set { _readOnly = value; if (_session != null) _session.ReadOnly = value; }
+    }
+    private bool _readOnly;
+
     public void Setup(Camera3D camera, BookRig rig)
     {
         _camera = camera;
@@ -94,11 +103,11 @@ public partial class LogbookScreen : Node
     public void Reload()
     {
         _session.Changed -= OnSessionChanged;
-        _session = new LogbookSession(NotebookStore.Load());
+        _session = new LogbookSession(NotebookStore.Load()) { ReadOnly = _readOnly };
         _session.Changed += OnSessionChanged;
         _rig.LeftCanvas.Session = _rig.RightCanvas.Session = _session;
         _toolbar.SetSession(_session);
-        ShowSpread(SpreadFor(_session.Text.CaretRect().page));
+        ShowSpread(_readOnly ? Notebook.FirstEntryPage : SpreadFor(_session.Text.CaretRect().page));
     }
 
     // ---- Opening and closing ----------------------------------------------------
@@ -116,7 +125,7 @@ public partial class LogbookScreen : Node
         _bookOpenPose = new Transform3D(Basis.Identity, new Vector3(0, c.Y, c.Z + 0.03f));
 
         // One page (narrow window) or both, decided before the camera moves.
-        int caretPage = _session.Text.CaretRect().page;
+        int caretPage = _readOnly ? Notebook.FirstEntryPage : _session.Text.CaretRect().page;   // a finished logbook opens on its first page
         ShowSpread(SpreadFor(caretPage));
         ChooseLayout(force: true);     // one / two pages, wide-page panning, toolbar width
         Vector3 surfaceOpen = _bookOpenPose.Origin + (_rig.SurfaceOrigin - _rig.GlobalPosition);
@@ -131,6 +140,10 @@ public partial class LogbookScreen : Node
         {
             _state = State.Editing;
             _ui.Visible = true;
+            _toolbar.Visible = !_readOnly;
+            _hint.Text = _readOnly
+                ? "Finished logbook: read only   ·   PageUp / PageDown or the folded corners: turn pages   ·   Esc: back to the desk"
+                : "Ctrl+B / I / U: bold, italic, underline   ·   Ctrl+Z: undo   ·   wheel: zoom   ·   Esc: back to the desk";
             PlaceOverlay();
             _toolbar.Modulate = Colors.Transparent;
             CreateTween().TweenProperty(_toolbar, "modulate", Colors.White, 0.35f);
@@ -148,7 +161,7 @@ public partial class LogbookScreen : Node
         _ui.Visible = false;
         _rig.SetCrisp(false);
         _blink.Stop();
-        NotebookStore.Save(_session.Notebook);
+        if (!_readOnly) NotebookStore.Save(_session.Notebook);
 
         Tween t = CreateTween();
         _rig.AnimateOpen(false, 0.7f);   // cover closes first...
@@ -328,7 +341,7 @@ public partial class LogbookScreen : Node
         }
         if (k.Keycode == Key.Pageup) { StepPage(false); return; }
         if (k.Keycode == Key.Pagedown) { StepPage(true); return; }
-        if (_session.Current.Sealed) return;
+        if (_session.Current.Sealed || _readOnly) return;
 
         // Undo: Ctrl+Z. Redo: Ctrl+Y or Ctrl+Shift+Z. Works with every tool.
         if (ctrl && (k.Keycode == Key.Y || (k.Keycode == Key.Z && shift))) { _session.Redo(); FollowCaret(); return; }

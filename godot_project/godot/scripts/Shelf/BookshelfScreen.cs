@@ -28,6 +28,8 @@ public partial class BookshelfScreen : Node
     public event Action<string> Chosen;
     /// <summary>A new tag was confirmed: this logbook was just created.</summary>
     public event Action<string> Created;
+    /// <summary>A logbook was locked with its padlock DONE button: write its story and pin it.</summary>
+    public event Action<ShelfBook> FinishRequested;
 
     public bool IsOpen { get; private set; }
     public ShelfOverlay Overlay => _overlay;
@@ -170,10 +172,38 @@ public partial class BookshelfScreen : Node
             Transform = new Transform3D(upward, new Vector3(-size.X / 2 - 0.004f, size.Y * 0.06f, 0)),
         };
         root.AddChild(text);
+        if (b.Locked) AddClasp(root, size);
         ToonMaterials.Apply(root);
         // the paper label stays bright cream (not toon-shaded), like a real paper label
         label.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("F2E6CE"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
         return root;
+    }
+
+    /// <summary>A finished (locked) logbook keeps a brass clasp across its spine
+    /// with a small padlock: easy to spot on the shelf.</summary>
+    private static void AddClasp(Node3D root, Vector3 size)
+    {
+        var brass = new StandardMaterial3D { AlbedoColor = new Color("E2B65A"), Roughness = 1f };
+        float y = -size.Y * 0.335f;               // between the label and the lower band
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(size.X + 0.006f, 0.022f, size.Z + 0.006f) },
+            Position = new Vector3(0, y, 0),
+            MaterialOverride = brass,
+        });
+        // the padlock on the spine: body + shackle
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new BoxMesh { Size = new Vector3(0.012f, 0.03f, 0.034f) },
+            Position = new Vector3(-size.X / 2 - 0.008f, y - 0.004f, 0),
+            MaterialOverride = brass,
+        });
+        root.AddChild(new MeshInstance3D
+        {
+            Mesh = new TorusMesh { InnerRadius = 0.007f, OuterRadius = 0.011f, Rings = 12, RingSegments = 6 },
+            Transform = new Transform3D(new Basis(Vector3.Forward, Mathf.Pi / 2) * new Basis(Vector3.Up, 0), new Vector3(-size.X / 2 - 0.008f, y + 0.014f, 0)),
+            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("C9CDD2"), Roughness = 1f },
+        });
     }
 
     // ------------------------------------------------------------ camera
@@ -307,6 +337,23 @@ public partial class BookshelfScreen : Node
         _overlay.Reset();
         foreach (Spine s in Spines) { s.Out = 0; Place(s); }
         Chosen?.Invoke(b.Id);
+    }
+
+    /// <summary>Padlock DONE confirmed (or a locked logbook whose story is not
+    /// pinned yet): lock it for good and leave the shelf for the pin flow.</summary>
+    public void Finish(ShelfBook b)
+    {
+        if (!b.Locked)
+        {
+            b.Locked = true;
+            Lib.Save();
+            Rebuild();
+        }
+        IsOpen = false;
+        _layer.Visible = false;
+        _overlay.Reset();
+        foreach (Spine s in Spines) { s.Out = 0; Place(s); }
+        FinishRequested?.Invoke(b);
     }
 
     public void ToggleFavorite(ShelfBook b)
