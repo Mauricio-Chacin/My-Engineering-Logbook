@@ -25,6 +25,8 @@ public partial class ShelfOverlay : Control
     private Button _back;
     private LibraryCard _card;
     private TagPopup _popup;
+    private Achievements.FinishPopup _finish;
+    private bool _lockHover;
 
     private BookshelfScreen.Spine _hover;          // spine under the mouse (or whose tag the mouse is on)
     private bool _plusHover;
@@ -60,13 +62,21 @@ public partial class ShelfOverlay : Control
         AddChild(_card);
         _popup = new TagPopup(_shelf) { Visible = false };
         AddChild(_popup);
+        _finish = new Achievements.FinishPopup();
+        _finish.Confirmed += b => _shelf.Finish(b);
+        AddChild(_finish);
         GetViewport().SizeChanged += () => { _shelf.Reframe(); QueueRedraw(); };
     }
 
-    public bool PopupOpen => _popup.Visible;
+    public bool PopupOpen => _popup.Visible || _finish.Visible;
     public TagPopup Popup => _popup;
+    public Achievements.FinishPopup Finish => _finish;
     public LibraryCard Card => _card;
-    public void ClosePopup() => _popup.Close();
+    public void ClosePopup()
+    {
+        if (_finish.Visible) _finish.Close();
+        else _popup.Close();
+    }
 
     /// <summary>Called when the camera arrives at the shelf.</summary>
     public void Appear()
@@ -82,6 +92,7 @@ public partial class ShelfOverlay : Control
         _hover = null;
         _plusHover = false;
         if (_popup.Visible) _popup.Close();
+        _finish.Close();
     }
 
     /// <summary>A logbook was just put on the shelf: make it glow for a moment.</summary>
@@ -97,11 +108,13 @@ public partial class ShelfOverlay : Control
     private Rect2 TagRect(Rect2 spine)
     {
         float s = S, w = 430 * s, h = 84 * s;
-        float x = Mathf.Clamp(spine.GetCenter().X - w / 2, 20 * s, Size.X - w - 150 * s);
+        float x = Mathf.Clamp(spine.GetCenter().X - w / 2, 20 * s, Size.X - w - 260 * s);
         float y = Mathf.Max(70 * s, spine.Position.Y - h - 30 * s);
         return new Rect2(x, y, w, h);
     }
     private Rect2 StarRect(Rect2 tag) => new(tag.End + new Vector2(12, -tag.Size.Y / 2 - 36) * S, new Vector2(72, 72) * S);
+    /// <summary>The padlock DONE button (finish the whole logbook), right of the star.</summary>
+    private Rect2 LockRect(Rect2 tag) => new(tag.End + new Vector2(96, -tag.Size.Y / 2 - 52) * S, new Vector2(96, 100) * S);
 
     public override void _Process(double delta)
     {
@@ -117,19 +130,20 @@ public partial class ShelfOverlay : Control
         // hover: the spine under the mouse; keep it while the mouse is on its tag / star
         Vector2 m = GetLocalMousePosition();
         BookshelfScreen.Spine hit = null;
-        bool overUi = _popup.Visible || _card.Covers(m) || _card.DropdownOpen;
+        bool overUi = PopupOpen || _card.Covers(m) || _card.DropdownOpen;
         if (!overUi && !_shelf.Moving)
             foreach (var sp in _shelf.Spines)
                 if (sp.Row == _shelf.Row && _shelf.SpineRect(sp).Grow(4).HasPoint(m)) { hit = sp; break; }
-        if (hit == null && _hover != null && !_popup.Visible)
+        if (hit == null && _hover != null && !PopupOpen)
         {
             Rect2 tag = TagRect(_shelf.SpineRect(_hover));
-            if (tag.Merge(StarRect(tag)).Grow(10 * s).HasPoint(m) || _shelf.SpineRect(_hover).Merge(tag).HasPoint(m)) hit = _hover;
+            if (tag.Merge(StarRect(tag)).Merge(LockRect(tag)).Grow(10 * s).HasPoint(m) || _shelf.SpineRect(_hover).Merge(tag).HasPoint(m)) hit = _hover;
         }
         if (hit != _hover) { _hover = hit; }
+        _lockHover = _hover != null && LockRect(TagRect(_shelf.SpineRect(_hover))).HasPoint(m);
         _plusHover = !overUi && _hover == null && _shelf.HasPlusSlot && _shelf.PlusRow == _shelf.Row && _shelf.PlusRect().Grow(10).HasPoint(m);
         _shelf.SetHover(_hover, (float)delta);
-        MouseDefaultCursorShape = _hover != null || _plusHover ? CursorShape.PointingHand : CursorShape.Arrow;
+        MouseDefaultCursorShape = (_hover != null && (!_hover.Book.Pinned || !_lockHover)) || _plusHover ? CursorShape.PointingHand : CursorShape.Arrow;
         if (_flash > 0) _flash -= (float)delta;
         QueueRedraw();
     }
@@ -138,7 +152,7 @@ public partial class ShelfOverlay : Control
 
     public override void _GuiInput(InputEvent ev)
     {
-        if (_popup.Visible) return;
+        if (PopupOpen) return;
         if (ev is InputEventMouseButton { Pressed: true } mb)
         {
             if (_card.DropdownOpen) { _card.Collections.Close(); AcceptEvent(); return; }   // click outside the list: close it
@@ -152,6 +166,13 @@ public partial class ShelfOverlay : Control
             {
                 Rect2 tag = TagRect(_shelf.SpineRect(_hover));
                 if (StarRect(tag).HasPoint(p)) { _shelf.ToggleFavorite(_hover.Book); AcceptEvent(); return; }
+                if (LockRect(tag).HasPoint(p))
+                {
+                    if (!_hover.Book.Locked) { _finish.Open(_hover.Book); _hover = null; }   // confirm first
+                    else if (!_hover.Book.Pinned) _shelf.Finish(_hover.Book);              // locked, story not pinned yet: carry on
+                    AcceptEvent();
+                    return;
+                }
                 if (mb.DoubleClick && _shelf.SpineRect(_hover).Grow(4).HasPoint(p)) { _shelf.Choose(_hover.Book); AcceptEvent(); return; }
             }
             if (_plusHover) { OpenPopup(); AcceptEvent(); }
@@ -290,6 +311,39 @@ public partial class ShelfOverlay : Control
         star.CopyTo(outline, 0);
         outline[^1] = star[0];
         DrawPolyline(outline, PaperStyle.Ink, 2.5f * s, true);
+
+        // the padlock DONE button: finish the whole logbook (brass, not the round red entry seal)
+        Rect2 lr = LockRect(tag);
+        Vector2 lc = lr.GetCenter() + new Vector2(0, 4 * s);
+        if (b.Pinned)
+        {
+            Achievements.AchArt.Padlock(this, lc, 0.55f * s, false, false);
+            DrawString(Hand, new Vector2(lr.Position.X - 30 * s, lr.End.Y + 22 * s), "on your board", HorizontalAlignment.Center, lr.Size.X + 60 * s, (int)(18 * s), CustomizeUi.Chalk);
+        }
+        else Achievements.AchArt.Padlock(this, lc, 0.62f * s, _lockHover);
+        if (_lockHover) DrawLockTip(new Vector2(lr.End.X + 10 * s, lr.Position.Y - 10 * s), s, b);
+    }
+
+    /// <summary>Dark tooltip next to the padlock: what it does.</summary>
+    private void DrawLockTip(Vector2 at, float s, ShelfBook b)
+    {
+        string[] lines = b.Pinned ? new[] { "Finished", "This logbook is locked and", "pinned on your achievements board." }
+            : b.Locked ? new[] { "Pin it to your board", "Locked. Write its story, add a", "photo and pin it to Achievements." }
+            : new[] { "Finish this logbook", "Locks the whole book. You can", "still read it, never write in it.", "Then pin it to Achievements." };
+        float w = 0;
+        foreach (string l in lines) w = Mathf.Max(w, PaperStyle.Jost.GetStringSize(l, HorizontalAlignment.Left, -1, (int)(19 * s)).X);
+        w += 40 * s;
+        float h = (lines.Length * 28 + 24) * s;
+        at.X = Mathf.Min(at.X, Size.X - w - 10 * s);
+        var r = new Rect2(at, new Vector2(w, h));
+        var sh = new StyleBoxFlat { BgColor = new Color(0, 0, 0, 0.35f) };
+        sh.SetCornerRadiusAll((int)(10 * s));
+        DrawStyleBox(sh, new Rect2(at + new Vector2(6, 7) * s, r.Size));
+        var bg = new StyleBoxFlat { BgColor = PaperStyle.Ink };
+        bg.SetCornerRadiusAll((int)(10 * s));
+        DrawStyleBox(bg, r);
+        for (int i = 0; i < lines.Length; i++)
+            DrawString(i == 0 ? Achievements.AchArt.JostBold : PaperStyle.Jost, at + new Vector2(20, 38 + i * 28) * s, lines[i], HorizontalAlignment.Left, -1, (int)(19 * s), i == 0 ? Gold : new Color("E8D9C0"));
     }
 
     /// <summary>A 5-pointed star around c.</summary>

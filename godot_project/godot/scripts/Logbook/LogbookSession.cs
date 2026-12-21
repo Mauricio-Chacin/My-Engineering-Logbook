@@ -91,7 +91,10 @@ public class LogbookSession
         Text.Restore(caret.Value);       // re-layout + redraw
     }
 
-    public bool CanEdit(int page) => !Current.Sealed && page >= Current.FirstPage;
+    /// <summary>A finished (locked) logbook: every page can be read, none written.</summary>
+    public bool ReadOnly;
+
+    public bool CanEdit(int page) => !ReadOnly && !Current.Sealed && page >= Current.FirstPage;
 
     public IEnumerable<LaidLine> LinesOn(int page)
     {

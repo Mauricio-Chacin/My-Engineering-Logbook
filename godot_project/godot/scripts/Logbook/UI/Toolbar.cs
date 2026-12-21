@@ -35,7 +35,7 @@ public partial class Toolbar : Control
     private WashiTape _tape;
     private HFlowContainer _row;
     private Control _done;
-    private Button _zoom;
+    private Button _zoom, _git;
     private float _width = 1400;        // toolbar width in page units (two pages)
 
     /// <summary>Soft highlighter colors (drawn see-through, so text stays readable).</summary>
@@ -167,6 +167,7 @@ public partial class Toolbar : Control
         Gap(row);
 
         Button git = Chip(row, null, "git", iconRight: false);
+        _git = git;
         Menu(git, BuildGitMenu);
 
         var done = new DoneSeal { Position = new Vector2(1370, -18) };
@@ -215,6 +216,16 @@ public partial class Toolbar : Control
         _highlightSwatch.Color = t.Highlight == null ? new Color(0, 0, 0, 0) : new Color(t.Highlight);
         foreach (var (tool, b) in _toolButtons)
             b.SetPressedNoSignal(_s.Items.Current == tool);
+    }
+
+    /// <summary>The toolbar on the story sheet of a finished logbook (pin flow):
+    /// the same tools, but no DONE seal, no zoom lens and no GitHub menu.</summary>
+    public void StoryMode()
+    {
+        _done.Visible = false;
+        _zoom.Visible = false;
+        _git.Visible = false;
+        FitTape();
     }
 
     public void CloseMenus()

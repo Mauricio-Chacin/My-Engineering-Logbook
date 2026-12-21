@@ -82,6 +82,7 @@ public partial class Bench : Node
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--custom-shots") >= 0) { await CustomShots(main); return; }
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--space") >= 0) { await SpaceTest(main); return; }
         if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--shelf") >= 0) { await ShelfShots(main); return; }
+        if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--achievements") >= 0) { await new AchievementShots(this).Run(main); return; }
         main.GetNode("Menu/Log").EmitSignal("Pressed", "log");
         await ToSignal(GetTree().CreateTimer(3.0), SceneTreeTimer.SignalName.Timeout);
         var screen = main.GetNode<LogbookScreen>("LogbookScreen");

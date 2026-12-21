@@ -27,6 +27,10 @@
 [ext_resource type="PackedScene" path="res://assets/models/sticker_pack.glb" id="e24"]
 [ext_resource type="PackedScene" path="res://assets/models/palette.glb" id="e25"]
 [ext_resource type="PackedScene" path="res://assets/models/paper_organizer.glb" id="e26"]
+[ext_resource type="PackedScene" path="res://assets/models/door_frame.glb" id="e50"]
+[ext_resource type="PackedScene" path="res://assets/models/door_slab.glb" id="e51"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_achievements.svg" id="e52"]
+[ext_resource type="Texture2D" path="res://assets/ui/buttons/btn_exit.svg" id="e53"]
 
 [sub_resource type="Environment" id="Environment_1"]
 background_mode = 1
@@ -89,13 +93,6 @@ albedo_color = Color(0.451, 0.196, 0.188, 1)
 [sub_resource type="BoxMesh" id="BoxMesh_15"]
 size = Vector3(4.2, 2.6, 0.1)
 material = SubResource("StandardMaterial3D_14")
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_16"]
-albedo_color = Color(0.184, 0.463, 0.565, 1)
-
-[sub_resource type="BoxMesh" id="BoxMesh_17"]
-size = Vector3(0.85, 2.0, 0.03)
-material = SubResource("StandardMaterial3D_16")
 
 [sub_resource type="StandardMaterial3D" id="StandardMaterial3D_18"]
 albedo_color = Color(0.851, 0.463, 0.533, 1)
@@ -253,10 +250,6 @@ mesh = SubResource("BoxMesh_13")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.3, 1.65)
 mesh = SubResource("BoxMesh_15")
 
-[node name="Door" type="MeshInstance3D" parent="Room/Walls"]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1.585)
-mesh = SubResource("BoxMesh_17")
-
 [node name="Curtain_L" type="MeshInstance3D" parent="Room/Walls"]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.25, 1.7, -1.55)
 mesh = SubResource("BoxMesh_19")
@@ -322,6 +315,12 @@ transform = Transform3D(0.98877, 0, 0.14944, 0, 1, 0, -0.14944, 0, 0.98877, 0, 0
 [node name="Corkboard" type="Node3D" parent="Room" instance=ExtResource("e5")]
 transform = Transform3D(6.1232e-17, 0, 1, 0, 1, 0, -1, 0, 6.1232e-17, -1.98, 1.45, 0.1)
 
+[node name="DoorFrame" type="Node3D" parent="Room" instance=ExtResource("e50")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 0, 1.6)
+
+[node name="DoorSlab" type="Node3D" parent="Room" instance=ExtResource("e51")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0.45, 0, 1.596)
+
 [node name="Bookshelf" type="Node3D" parent="Room" groups=["mono_shading"] instance=ExtResource("e9")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 1.82, 0, 0.25)
 
@@ -361,6 +360,21 @@ Title = "The Bookshelf"
 TitleSize = 80
 BaseScale = 1.25
 PaperTexture = ExtResource("e40")
+
+[node name="Achievements" parent="Menu" instance=ExtResource("e2")]
+transform = Transform3D(6.1232e-17, 0, 1, 0, 1, 0, -1, 0, 6.1232e-17, -1.86, 1.1, 0.1)
+Id = "achievements"
+Title = "Achievements"
+TitleSize = 64
+BaseScale = 1.2
+PaperTexture = ExtResource("e52")
+
+[node name="Exit" parent="Menu" instance=ExtResource("e2")]
+transform = Transform3D(-1, 0, 0, 0, 1, 0, 0, 0, -1, 0, 1.38, 1.46)
+Id = "exit"
+Title = "Exit"
+BaseScale = 1.4
+PaperTexture = ExtResource("e53")
 
 [node name="PostcardPaper" type="MeshInstance3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.03, 0)

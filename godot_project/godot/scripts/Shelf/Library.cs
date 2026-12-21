@@ -15,6 +15,11 @@ public class ShelfBook
     public string Collection { get; set; } = "";   // collection name, "" = none
     public bool Favorite { get; set; }
     public DateTime Created { get; set; } = DateTime.Now;
+    /// <summary>Finished with the padlock DONE button: read only, forever.</summary>
+    public bool Locked { get; set; }
+    /// <summary>When its paper + polaroid went on the achievements board (null = not yet).</summary>
+    public DateTime? PinnedOn { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore] public bool Pinned => PinnedOn != null;
 }
 
 /// <summary>A collection tag that groups logbooks (e.g. "2025 logbooks").</summary>

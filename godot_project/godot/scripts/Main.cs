@@ -4,6 +4,8 @@ using MyEngineeringLogbook.Customize;
 using MyEngineeringLogbook.Logbook;
 using MyEngineeringLogbook.Logbook.Book;
 using MyEngineeringLogbook.Shelf;
+using MyEngineeringLogbook.Achievements;
+using MyEngineeringLogbook.Logbook.Model;
 
 namespace MyEngineeringLogbook;
 
@@ -14,21 +16,27 @@ namespace MyEngineeringLogbook;
 ///      then "Press any key to start" appears.
 ///   3. On any key / click: camera glides from top-down to the chair (front view).
 ///   4. The three paper buttons pop in over the laptop, logbook and cutting board.
-///   5. D turns the chair 90 degrees to the bookshelf (A turns back); there the
-///      "The Bookshelf" paper button opens the shelf of logbooks (Shelf/).
+///   5. A / D turn the chair around the whole room, 90 degrees at a time:
+///      desk → (D) bookshelf → (D) back door → (D) cork board → (D) desk.
+///      Each spot has its paper button: The Bookshelf (Shelf/), Exit on the
+///      back door, Achievements on the cork board (Achievements/).
 ///
 /// This is a small "state machine": <see cref="_state"/> says which step we are
 /// in, and input is only accepted in the step that expects it.
 /// </summary>
 public partial class Main : Node3D
 {
-	private enum State { RoomOnly, WaitingForStart, MovingToDesk, AtDesk, Turning, FacingShelf, InShelf, InLog, InCustom }
+	private enum State { RoomOnly, WaitingForStart, MovingToDesk, Facing, Turning, InShelf, InLog, InCustom, InBoard, InPinFlow, Exiting }
+	/// <summary>Where the chair faces, in the order D turns it (A goes back).</summary>
+	public enum Spot { Desk, Shelf, Door, Board }
+	private static readonly string[] SpotNames = { "desk", "bookshelf", "back door", "cork board" };
 
 	[Export] public float BlankSeconds = 1.0f;
 	[Export] public float FadeInSeconds = 1.0f;
 	[Export] public float CameraMoveSeconds = 2.6f;
 
 	private State _state = State.RoomOnly;
+	private Spot _spot = Spot.Desk;
 	private Camera3D _camera;
 	private Marker3D _topDown, _aboveChair, _deskView;   // empty nodes that only hold a camera pose
 	private Control _titleCard, _dateTag, _stamp, _roomCover, _pressToStart;
@@ -37,9 +45,14 @@ public partial class Main : Node3D
 	private LogbookScreen _logbook;
 	private CustomizeHub _custom;
 	private BookshelfScreen _shelf;
-	private PaperButton _shelfButton;
+	private BoardScreen _board;
+	private PinFlow _pin;
+	private PaperButton _shelfButton, _boardButton, _exitButton;
 	private DeskHints _hints;
 	private bool _newBookFlow;        // a new logbook: Customize, then back to the shelf
+
+	public Spot Facing => _spot;
+	public bool Idle => _state == State.Facing;
 
 	public override void _Ready()
 	{
@@ -80,14 +93,20 @@ public partial class Main : Node3D
 			b.Pressed += OnMenuPressed;
 		}
 		_shelfButton = GetNode<PaperButton>("Menu/Bookshelf");
-		_shelfButton.Visible = false;
-		_shelfButton.Pressed += OnMenuPressed;
+		_boardButton = GetNode<PaperButton>("Menu/Achievements");
+		_exitButton = GetNode<PaperButton>("Menu/Exit");
+		foreach (PaperButton b in new[] { _shelfButton, _boardButton, _exitButton })
+		{
+			b.Visible = false;
+			b.Pressed += OnMenuPressed;
+		}
 
 		// The Log screen drives the 3D logbook on the desk (Room/Logbook).
 		_logbook = new LogbookScreen { Name = "LogbookScreen" };
 		AddChild(_logbook);
 		_logbook.Setup(_camera, GetNode<BookRig>("Room/Logbook"));
 		_logbook.Closed += OnLogClosed;
+		_logbook.ReadOnly = Library.Instance.Current?.Locked == true;
 
 		// The Custom screen: top-down view of the cutting mat and its 4 tools.
 		_custom = new CustomizeHub { Name = "CustomizeHub" };
@@ -107,15 +126,29 @@ public partial class Main : Node3D
 		_shelf = new BookshelfScreen { Name = "Bookshelf" };
 		AddChild(_shelf);
 		_shelf.Setup(_camera, GetNode<Node3D>("Room/Bookshelf"));
-		_shelf.Closed += () => TurnToDesk();
+		_shelf.Closed += () => TurnTo(Spot.Desk);
 		_shelf.Chosen += OnBookChosen;
 		_shelf.Created += OnBookCreated;
+		_shelf.FinishRequested += OnFinishRequested;
+		// The achievements board (cork board, left wall) and the finish-a-logbook flow.
+		_board = new BoardScreen { Name = "Board" };
+		AddChild(_board);
+		_board.Setup(_camera, GetNode<Node3D>("Room/Corkboard"));
+		_board.Closed += () => TurnTo(Spot.Desk);
+		_board.ReadRequested += OnReadFromBoard;
+		_pin = new PinFlow { Name = "PinFlow" };
+		AddChild(_pin);
+		_pin.Setup(_camera, GetNode<Node3D>("Room/Desk"), _deskView);
+		_pin.Closed += () => { ShowDeskProps(true); RefreshDesk(); ArriveAt(Spot.Desk); };
+		_pin.Pinned += OnPinned;
+		AddDaylight();
+
 		var hintLayer = new CanvasLayer { Layer = 1 };
 		AddChild(hintLayer);
 		_hints = new DeskHints();
 		hintLayer.AddChild(_hints);
-		_hints.TurnRight += () => { if (_state == State.AtDesk) TurnToShelf(); };
-		_hints.TurnLeft += () => { if (_state == State.FacingShelf) TurnToDesk(); };
+		_hints.TurnRight += () => { if (_state == State.Facing) Turn(1); };
+		_hints.TurnLeft += () => { if (_state == State.Facing) Turn(-1); };
 		RefreshDesk();
 
 		if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--bench") >= 0)
@@ -171,11 +204,13 @@ public partial class Main : Node3D
 			StartMoveToDesk();
 			return;
 		}
-		// Turn the chair: D at the desk looks at the bookshelf, A (or Esc) turns back.
-		if (ev is InputEventKey { Pressed: true, Echo: false } key)
+		// Turn the chair around the room: D = next spot (to the right), A = back.
+		// Esc away from the desk turns straight back to it.
+		if (ev is InputEventKey { Pressed: true, Echo: false } key && _state == State.Facing)
 		{
-			if (_state == State.AtDesk && key.Keycode == Key.D) TurnToShelf();
-			else if (_state == State.FacingShelf && key.Keycode is Key.A or Key.Escape) TurnToDesk();
+			if (key.Keycode == Key.D) Turn(1);
+			else if (key.Keycode == Key.A) Turn(-1);
+			else if (key.Keycode == Key.Escape && _spot != Spot.Desk) TurnTo(Spot.Desk);
 		}
 	}
 
@@ -215,24 +250,40 @@ public partial class Main : Node3D
 		_camera.Fov = Mathf.Lerp(fovFrom, fovTo, t);
 	}
 
-	private void OnArrivedAtDesk()
-	{
-		_state = State.AtDesk;
-		RefreshDesk();
-		for (int i = 0; i < _buttons.Length; i++)
-			_buttons[i].Appear(i * 0.12f);   // pop in one after another
-		_hints.Show(DeskHints.Mode.Desk);
-	}
+	private void OnArrivedAtDesk() => ArriveAt(Spot.Desk);
 
 	// ---------------------------------------------------------------- the chair turns
 
-	/// <summary>Camera at the chair, turned to face the bookshelf.</summary>
-	private Transform3D ShelfView()
+	/// <summary>The camera pose (and field of view) when the chair faces a spot.</summary>
+	private (Transform3D pose, float fov) PoseOf(Spot spot)
 	{
 		Vector3 eye = _deskView.GlobalPosition;
-		Vector3 shelf = GetNode<Node3D>("Room/Bookshelf").GlobalTransform * new Vector3(-0.175f, 0.98f, 0);
-		return new Transform3D(Basis.Identity, eye).LookingAt(shelf, Vector3.Up);
+		switch (spot)
+		{
+			case Spot.Shelf:
+				Vector3 shelf = GetNode<Node3D>("Room/Bookshelf").GlobalTransform * new Vector3(-0.175f, 0.98f, 0);
+				return (new Transform3D(Basis.Identity, eye).LookingAt(shelf, Vector3.Up), 60f);
+			case Spot.Door:
+				// roll the chair back a little so the whole door fits
+				Vector3 back = new(0, 1.25f, -0.45f);
+				return (new Transform3D(Basis.Identity, back).LookingAt(new Vector3(0, 1.08f, 1.6f), Vector3.Up), 60f);
+			case Spot.Board:
+				Vector3 side = new(-0.45f, 1.3f, 0.15f);
+				Vector3 board = GetNode<Node3D>("Room/Corkboard").GlobalPosition + new Vector3(0, -0.04f, 0);
+				return (new Transform3D(Basis.Identity, side).LookingAt(board, Vector3.Up), 50f);
+			default:
+				return (_deskView.GlobalTransform, 50f);
+		}
 	}
+
+	/// <summary>The paper button(s) of a spot.</summary>
+	private PaperButton[] ButtonsOf(Spot spot) => spot switch
+	{
+		Spot.Desk => _buttons,
+		Spot.Shelf => new[] { _shelfButton },
+		Spot.Door => new[] { _exitButton },
+		_ => new[] { _boardButton },
+	};
 
 	/// <summary>Smooth turn of the camera (the office chair swivels), then done().</summary>
 	private void Swivel(Transform3D to, float fovTo, float seconds, Action done)
@@ -249,25 +300,52 @@ public partial class Main : Node3D
 		t.TweenCallback(Callable.From(done));
 	}
 
-	/// <summary>D at the desk: turn right to the bookshelf.</summary>
-	private void TurnToShelf(Action then = null)
+	/// <summary>D (+1) or A (-1): turn to the next spot around the room.</summary>
+	private void Turn(int dir) => TurnTo((Spot)(((int)_spot + dir + 4) % 4));
+
+	/// <summary>Turns the chair to a spot (then: what to do on arrival; default:
+	/// show that spot's paper button and the A / D hints).</summary>
+	private void TurnTo(Spot to, Action then = null)
 	{
-		foreach (PaperButton b in _buttons) if (b.Visible) b.Disappear();
-		_hints.Show(DeskHints.Mode.None);
-		Swivel(ShelfView(), 60f, 0.6f, then ?? (() =>
-		{
-			_state = State.FacingShelf;
-			_shelfButton.Appear(0f);
-			_hints.Show(DeskHints.Mode.Shelf);
-		}));
+		foreach (Spot sp in Enum.GetValues<Spot>())
+			foreach (PaperButton b in ButtonsOf(sp))
+				if (b.Visible) b.Disappear();
+		_hints.HideAll();
+		var (pose, fov) = PoseOf(to);
+		// we sit on the chair: it would stand between the camera and the back door
+		var chair = GetNode<Node3D>("Room/Chair");
+		if (to == Spot.Door) chair.Visible = false;
+		else if (!chair.Visible) then = (then ?? (() => ArriveAt(to))) + (() => chair.Visible = true);
+		int steps = Math.Abs((int)to - (int)_spot);
+		float seconds = _state == State.Facing && steps % 2 == 1 ? 0.6f : 0.9f;
+		_spot = to;
+		Swivel(pose, fov, seconds, then ?? (() => ArriveAt(to)));
 	}
 
-	/// <summary>A at the shelf (or leaving the shelf menu): turn back to the desk.</summary>
-	private void TurnToDesk(Action then = null)
+	/// <summary>Arrived at a spot: its button(s) pop in and the hints say where A / D go.</summary>
+	private void ArriveAt(Spot spot)
 	{
-		if (_shelfButton.Visible) _shelfButton.Disappear();
-		_hints.Show(DeskHints.Mode.None);
-		Swivel(_deskView.GlobalTransform, 50f, _state == State.FacingShelf ? 0.6f : 0.9f, then ?? OnArrivedAtDesk);
+		_state = State.Facing;
+		_spot = spot;
+		if (spot == Spot.Desk) RefreshDesk();
+		PaperButton[] bs = ButtonsOf(spot);
+		for (int i = 0; i < bs.Length; i++)
+			bs[i].Appear(i * 0.12f);   // pop in one after another
+		_hints.Show(SpotNames[((int)spot + 3) % 4], SpotNames[((int)spot + 1) % 4], spot == Spot.Desk);
+	}
+
+	/// <summary>The back door: a light-colored "outside" behind the door leaf,
+	/// seen when it swings open on Exit.</summary>
+	private void AddDaylight()
+	{
+		var light = new MeshInstance3D
+		{
+			Name = "Daylight",
+			Mesh = new QuadMesh { Size = new Vector2(0.9f, 2.02f) },
+			Transform = new Transform3D(new Basis(Vector3.Up, Mathf.Pi), new Vector3(0, 1.01f, 1.588f)),
+			MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("F4E27A"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded },
+		};
+		GetNode("Room").AddChild(light);
 	}
 
 	// ---------------------------------------------------------------- logbooks
@@ -277,8 +355,9 @@ public partial class Main : Node3D
 	private void RefreshDesk()
 	{
 		bool any = !Library.Instance.IsEmpty && Library.Instance.Current != null;
+		bool locked = Library.Instance.Current?.Locked == true;
 		_buttons[1].SetEnabled(any);
-		_buttons[2].SetEnabled(any);
+		_buttons[2].SetEnabled(any && !locked, locked ? "finished logbook" : "needs a logbook");
 		GetNode<Node3D>("Room/Logbook").Visible = any;
 		_hints.FirstLaunch = Library.Instance.IsEmpty;
 	}
@@ -295,6 +374,7 @@ public partial class Main : Node3D
 		CoverLook.Apply(book, look, paint);
 		Logbook.Pages.PaperPattern.Kind = look.Paper;
 		SetBookTag();
+		_logbook.ReadOnly = Library.Instance.Current?.Locked == true;
 		_logbook.Reload();
 		ApplyPageSize(look);
 		book.InvalidatePages();
@@ -314,7 +394,7 @@ public partial class Main : Node3D
 		Library.Instance.CurrentId = id;
 		Library.Instance.Save();
 		LoadCurrentLogbook();
-		TurnToDesk();
+		TurnTo(Spot.Desk);
 	}
 
 	/// <summary>A new tag was confirmed: design the new logbook in Customize,
@@ -323,7 +403,7 @@ public partial class Main : Node3D
 	{
 		LoadCurrentLogbook();
 		_newBookFlow = true;
-		TurnToDesk(() =>
+		TurnTo(Spot.Desk, () =>
 		{
 			_state = State.InCustom;
 			RefreshDesk();
@@ -336,7 +416,8 @@ public partial class Main : Node3D
 		if (!_newBookFlow) { OnArrivedAtDesk(); return; }
 		_newBookFlow = false;
 		// the new logbook leaves the desk and stands on the shelf, right of the last one
-		TurnToShelf(() =>
+		_spot = Spot.Desk;
+		TurnTo(Spot.Shelf, () =>
 		{
 			_state = State.InShelf;
 			_shelf.OpenAt(Library.Instance.CurrentId);
@@ -345,25 +426,31 @@ public partial class Main : Node3D
 
 	private void OnMenuPressed(string id)
 	{
-		if (id == "bookshelf")
+		if (_state != State.Facing) return;
+		if (id == "bookshelf" && _spot == Spot.Shelf)
 		{
-			if (_state != State.FacingShelf) return;
 			_state = State.InShelf;
 			_shelfButton.Disappear();
-			_hints.Show(DeskHints.Mode.None);
+			_hints.HideAll();
 			_shelf.Open();
 			return;
 		}
-		if (_state != State.AtDesk) return;
-		_hints.Show(DeskHints.Mode.None);
-		if (id == "log")
+		if (id == "achievements" && _spot == Spot.Board)
 		{
-			_state = State.InLog;
-			foreach (PaperButton b in _buttons) b.Disappear();
-			ShowDeskProps(false);   // the open book needs the whole desk: no mat / laptop under it
-			_logbook.Open();
-			Cursors.Triangle();     // the Log uses a triangular pointer (not the hand)
+			_state = State.InBoard;
+			_boardButton.Disappear();
+			_hints.HideAll();
+			_board.Open();
+			return;
 		}
+		if (id == "exit" && _spot == Spot.Door)
+		{
+			Exit();
+			return;
+		}
+		if (_spot != Spot.Desk) return;
+		_hints.HideAll();
+		if (id == "log") OpenLog();
 		else if (id == "custom")
 		{
 			_state = State.InCustom;
@@ -372,6 +459,117 @@ public partial class Main : Node3D
 		}
 		else
 			GD.Print($"Menu not built yet: {id}");   // Settings comes later
+	}
+
+	private void OpenLog()
+	{
+		_state = State.InLog;
+		_hints.HideAll();
+		foreach (PaperButton b in _buttons) if (b.Visible) b.Disappear();
+		ShowDeskProps(false);   // the open book needs the whole desk: no mat / laptop under it
+		_logbook.Open();
+		Cursors.Triangle();     // the Log uses a triangular pointer (not the hand)
+	}
+
+	// ---------------------------------------------------------------- achievements
+
+	/// <summary>A logbook was locked on the shelf: back to the desk, which is
+	/// cleared for the paper (its story) and the polaroid (its photo).</summary>
+	private void OnFinishRequested(ShelfBook b)
+	{
+		if (b.Id == Library.Instance.CurrentId) _logbook.ReadOnly = true;
+		_state = State.InPinFlow;
+		TurnTo(Spot.Desk, () =>
+		{
+			_state = State.InPinFlow;
+			RefreshDesk();
+			ShowDeskProps(false);
+			GetNode<Node3D>("Room/Logbook").Visible = false;
+			_pin.Start(b);
+		});
+	}
+
+	/// <summary>Pin It!: the chair turns left to the board and the new pin lands.</summary>
+	private void OnPinned(string id)
+	{
+		ShowDeskProps(true);
+		RefreshDesk();
+		_state = State.Turning;
+		TurnTo(Spot.Board, () =>
+		{
+			_state = State.InBoard;
+			_board.Open(id);
+		});
+	}
+
+	/// <summary>"Read the logbook" on a stats card: that logbook goes to the
+	/// desk and opens (read only).</summary>
+	private void OnReadFromBoard(string id)
+	{
+		Library.Instance.CurrentId = id;
+		Library.Instance.Save();
+		LoadCurrentLogbook();
+		TurnTo(Spot.Desk, () => { _state = State.Facing; _spot = Spot.Desk; RefreshDesk(); OpenLog(); });
+	}
+
+	// ---------------------------------------------------------------- exit
+
+	/// <summary>Exit on the back door: everything is saved, the door swings
+	/// open onto the daylight, "Saved", and the app closes (about 1.5 s).</summary>
+	public void Exit()
+	{
+		if (_state == State.Exiting) return;
+		_state = State.Exiting;
+		_exitButton.Disappear();
+		_hints.HideAll();
+		SaveAll();
+		var slab = GetNode<Node3D>("Room/DoorSlab");
+		float y0 = slab.Rotation.Y;
+		Tween t = CreateTween();
+		t.TweenProperty(slab, "rotation:y", y0 - Mathf.DegToRad(100), 0.8f).SetTrans(Tween.TransitionType.Cubic).SetEase(Tween.EaseType.Out);
+		t.Parallel().TweenProperty(_camera, "position", _camera.Position + _camera.GlobalBasis.Z * -0.35f, 1.0f).SetTrans(Tween.TransitionType.Sine);
+
+		var layer = new CanvasLayer { Layer = 10 };
+		AddChild(layer);
+		var tag = new Label { Text = "Saved", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+		tag.AddThemeFontOverride("font", Achievements.AchArt.Hand);
+		tag.AddThemeFontSizeOverride("font_size", 54);
+		tag.AddThemeColorOverride("font_color", Logbook.UI.PaperStyle.Ink);
+		var box = Logbook.UI.PaperStyle.Box(new Color("F5EAD4"), 3, 6);
+		box.SetCornerRadiusAll(14);
+		box.ContentMarginLeft = box.ContentMarginRight = 40;
+		tag.AddThemeStyleboxOverride("normal", box);
+		tag.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.Center);
+		tag.Modulate = Colors.Transparent;
+		layer.AddChild(tag);
+		var fade = new ColorRect { Color = new Color("F4E27A", 0) };
+		fade.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+		layer.AddChild(fade);
+		var bye = new Label { Text = "See you next session!", HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Modulate = Colors.Transparent };
+		bye.AddThemeFontOverride("font", Achievements.AchArt.Hand);
+		bye.AddThemeFontSizeOverride("font_size", 44);
+		bye.AddThemeColorOverride("font_color", Logbook.UI.PaperStyle.Ink);
+		bye.SetAnchorsAndOffsetsPreset(Control.LayoutPreset.FullRect);
+		layer.AddChild(bye);
+		t.Parallel().TweenProperty(tag, "modulate", Colors.White, 0.25f).SetDelay(0.35f);
+		t.TweenProperty(fade, "color:a", 1f, 0.45f);
+		t.Parallel().TweenProperty(tag, "modulate:a", 0f, 0.2f);
+		t.Parallel().TweenProperty(bye, "modulate", Colors.White, 0.3f);
+		t.TweenInterval(0.35f);
+		t.TweenCallback(Callable.From(() => GetTree().Quit()));
+	}
+
+	/// <summary>Last flush before closing. Everything already autosaves; this
+	/// writes whatever changed in the last second.</summary>
+	private void SaveAll()
+	{
+		Library.Instance.Save();
+		if (!_logbook.ReadOnly && Library.Instance.Current != null) NotebookStore.Save(_logbook.Session.Notebook);
+	}
+
+	public override void _Notification(int what)
+	{
+		if (what == NotificationWMCloseRequest && _state != State.Exiting) SaveAll();   // closing the window saves the same way
 	}
 
 	/// <summary>A tool on the mat was clicked (0 ruler, 1 stickers, 2 paint, 3 paper).</summary>
