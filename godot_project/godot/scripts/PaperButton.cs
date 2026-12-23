@@ -53,6 +53,7 @@ public partial class PaperButton : Node3D
 
     public override void _Process(double delta)
     {
+        if (Prefs.Now.Access.Still) return;
         _time += (float)delta * BobSpeed;
         // Float up and down and sway a tiny bit, like paper on a breeze.
         _body.Position = new Vector3(0, Mathf.Sin(_time) * BobHeight, 0);
@@ -64,7 +65,7 @@ public partial class PaperButton : Node3D
     {
         Scale = Vector3.One * 0.01f * BaseScale;
         Visible = true;
-        GetNode<Area3D>("Body/Hitbox").InputRayPickable = Enabled;
+        GetNode<Area3D>("Body/Hitbox").InputRayPickable = true;
         Tween t = CreateTween();
         t.TweenProperty(this, "scale", Vector3.One * BaseScale, 0.45f)
          .SetDelay(delay).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.Out);
@@ -73,6 +74,7 @@ public partial class PaperButton : Node3D
     /// <summary>Shrink the button away and stop it from catching clicks.</summary>
     public void Disappear()
     {
+        if (Hovered == this) Hovered = null;
         GetNode<Area3D>("Body/Hitbox").InputRayPickable = false;
         Tween t = CreateTween();
         t.TweenProperty(this, "scale", Vector3.One * 0.01f, 0.2f).SetTrans(Tween.TransitionType.Back).SetEase(Tween.EaseType.In);
@@ -90,7 +92,7 @@ public partial class PaperButton : Node3D
         GetNode<Sprite3D>("Body/Paper").Modulate = tint;
         var title = GetNode<Label3D>("Body/Title");
         title.Modulate = on ? new Color(0.663f, 0.227f, 0.22f) : new Color(0.45f, 0.42f, 0.42f);
-        GetNode<Area3D>("Body/Hitbox").InputRayPickable = on && Visible;
+        GetNode<Area3D>("Body/Hitbox").InputRayPickable = Visible;     // a grey one can still be hovered: the speaker says why it is grey
         if (_note == null)
         {
             _note = new Label3D
@@ -106,8 +108,12 @@ public partial class PaperButton : Node3D
     }
     private Label3D _note;
 
+    /// <summary>The button under the mouse (null = none), for the speaker.</summary>
+    public static PaperButton Hovered { get; private set; }
+
     private void SetHover(bool on)
     {
+        if (on) Hovered = this; else if (Hovered == this) Hovered = null;
         if (!Enabled) return;
         _hoverTween?.Kill();                    // stop a running hover animation
         _hoverTween = CreateTween();
@@ -116,7 +122,7 @@ public partial class PaperButton : Node3D
 
     private void OnHitboxInput(Node camera, InputEvent ev, Vector3 pos, Vector3 normal, long shapeIdx)
     {
-        if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
+        if (Enabled && ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left)
         {
             GD.Print($"Paper button pressed: {Id}");
             EmitSignal(SignalName.Pressed, Id);

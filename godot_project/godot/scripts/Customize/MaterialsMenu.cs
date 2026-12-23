@@ -144,7 +144,7 @@ public partial class MaterialsMenu : CustomMenu
         var box = PaperStyle.Box(new Color("B79B8C"), 3, 6);       // the organizer's brown pocket
         box.SetCornerRadiusAll((int)(10 * s));
         DrawStyleBox(box, p);
-        DrawString(PaperStyle.Abril, p.Position + new Vector2(20, 44) * s, _cover ? "COVERS" : "PAPER", HorizontalAlignment.Left, -1, (int)(28 * s), CustomizeUi.Chalk);
+        this.Write(PaperStyle.Abril, p.Position + new Vector2(20, 44) * s, _cover ? "COVERS" : "PAPER", HorizontalAlignment.Left, -1, (int)(28 * s), CustomizeUi.Chalk);
         if (_cover) DrawCoverNote(s);
         else DrawOpenBook(s);
     }

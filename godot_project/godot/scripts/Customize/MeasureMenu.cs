@@ -220,7 +220,7 @@ public partial class MeasureMenu : CustomMenu
         for (int cm = 1; cm <= 21; cm++)
         {
             Vector2 p = MP(tl.X + cm / 100f, y0);         // numbers along the top edge, ticks along the bottom
-            DrawString(f, p + new Vector2(-8 * s, fs + 1 * s), cm.ToString(), HorizontalAlignment.Center, 16 * s, fs, PaperStyle.Ink);
+            this.Write(f, p + new Vector2(-8 * s, fs + 1 * s), cm.ToString(), HorizontalAlignment.Center, 16 * s, fs, PaperStyle.Ink);
         }
         Marker(MP(tl.X + LogbookLook.MinW / 100f, y0), "MIN 9", true, s);
         Marker(MP(tl.X + LogbookLook.MaxW / 100f, y0), "MAX 21", true, s);
@@ -237,7 +237,7 @@ public partial class MeasureMenu : CustomMenu
         for (int cm = 1; cm <= 29; cm++)
         {
             Vector2 p = MP(x0, tl.Y + cm / 100f);         // numbers along the left edge, ticks along the right
-            DrawString(f, p + new Vector2(2 * s, fs * 0.35f), cm.ToString(), HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
+            this.Write(f, p + new Vector2(2 * s, fs * 0.35f), cm.ToString(), HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
         }
         Marker(MP(x0, tl.Y + LogbookLook.MinH / 100f), "MIN 12", false, s);
         Marker(MP(x0, tl.Y + LogbookLook.MaxH / 100f), "MAX 29.7", false, s);
@@ -250,7 +250,7 @@ public partial class MeasureMenu : CustomMenu
         // which corners the dial changes
         var hand = GD.Load<FontFile>("res://assets/fonts/Pacifico-Regular.ttf");
         Vector2 fc = MP(tl.X + Look.WidthCm / 100f, tl.Y);
-        DrawString(hand, fc + new Vector2(10, 22) * s, "front corners", HorizontalAlignment.Left, -1, (int)(12 * s), CustomizeUi.Chalk);
+        this.Write(hand, fc + new Vector2(10, 22) * s, "front corners", HorizontalAlignment.Left, -1, (int)(12 * s), CustomizeUi.Chalk);
     }
 
     /// <summary>Wooden ruler body with mm / cm ticks.</summary>
@@ -281,12 +281,12 @@ public partial class MeasureMenu : CustomMenu
         if (horizontal)
         {
             DrawColoredPolygon(new[] { p + new Vector2(-5, -12) * s, p + new Vector2(5, -12) * s, p + new Vector2(0, -3) * s }, PaperStyle.Coral);
-            DrawString(f, p + new Vector2(-30 * s, -16 * s), text, HorizontalAlignment.Center, 60 * s, fs, c);
+            this.Write(f, p + new Vector2(-30 * s, -16 * s), text, HorizontalAlignment.Center, 60 * s, fs, c);
         }
         else
         {
             DrawColoredPolygon(new[] { p + new Vector2(-12, -5) * s, p + new Vector2(-12, 5) * s, p + new Vector2(-3, 0) * s }, PaperStyle.Coral);
-            DrawString(f, p + new Vector2(-80 * s, 4 * s), text, HorizontalAlignment.Right, 64 * s, fs, c);
+            this.Write(f, p + new Vector2(-80 * s, 4 * s), text, HorizontalAlignment.Right, 64 * s, fs, c);
         }
     }
 
@@ -329,7 +329,7 @@ public partial class MeasureMenu : CustomMenu
             float tick = mm % 5 == 0 ? 14 : 7;
             DrawLine(c + dir * r, c + dir * (r - tick * s), PaperStyle.Ink, 1.5f * s);
             if (mm % 5 == 0)
-                DrawString(f, c + dir * (r - 28 * s) + new Vector2(-10, 5) * s, mm.ToString(), HorizontalAlignment.Center, 20 * s, (int)(13 * s), PaperStyle.Ink);
+                this.Write(f, c + dir * (r - 28 * s) + new Vector2(-10, 5) * s, mm.ToString(), HorizontalAlignment.Center, 20 * s, (int)(13 * s), PaperStyle.Ink);
         }
         float na = (1f - Look.CornerMm / LogbookLook.MaxCorner) * Mathf.Pi;
         Vector2 tip = c + new Vector2(Mathf.Cos(na), -Mathf.Sin(na)) * (r + 4 * s);
@@ -344,9 +344,9 @@ public partial class MeasureMenu : CustomMenu
         Vector2 l = c + new Vector2(-r - 46 * s, 0), rr = c + new Vector2(r + 30 * s, 0);
         DrawPolyline(new[] { l + new Vector2(10, 8) * s, l + new Vector2(10, -16) * s, l + new Vector2(32, -16) * s }, chalk, 2.5f * s);
         DrawArc(rr + new Vector2(16, 8) * s, 22 * s, -Mathf.Pi, -Mathf.Pi / 2, 10, chalk, 2.5f * s, true);
-        DrawString(f, l + new Vector2(-8, 30) * s, "SHARP", HorizontalAlignment.Left, -1, (int)(12 * s), chalk);
-        DrawString(f, rr + new Vector2(-6, 30) * s, "ROUND", HorizontalAlignment.Left, -1, (int)(12 * s), chalk);
-        CustomizeUi.Tag(this, c + new Vector2(0, 30 * s), $"Front corners · {Look.CornerMm:0.#} mm", s);
+        this.Write(f, l + new Vector2(-8, 30) * s, "SHARP", HorizontalAlignment.Left, -1, (int)(12 * s), chalk);
+        this.Write(f, rr + new Vector2(-6, 30) * s, "ROUND", HorizontalAlignment.Left, -1, (int)(12 * s), chalk);
+        CustomizeUi.Tag(this, c + new Vector2(0, (Letters.Changed ? 56 : 30) * s), $"Front corners · {Look.CornerMm:0.#} mm", s);
     }
 
     private void DrawSetSquare(float s)
@@ -362,7 +362,7 @@ public partial class MeasureMenu : CustomMenu
         DrawPolyline(new[] { hole[0], hole[1], hole[2], hole[0] }, PaperStyle.Ink, 1.5f * s, true);
         for (int i = 1; i < 20; i++)
             DrawLine(sq + new Vector2(i * 10 * s, 0), sq + new Vector2(i * 10 * s, (i % 5 == 0 ? 9 : 5) * s), PaperStyle.Ink, 1f);
-        DrawString(PaperStyle.Jost, sq + new Vector2(0, -10 * s), "SIZE PRESETS", HorizontalAlignment.Left, -1, (int)(13 * s), CustomizeUi.Chalk);
+        this.Write(PaperStyle.Jost, sq + new Vector2(0, -10 * s), "SIZE PRESETS", HorizontalAlignment.Left, -1, (int)(13 * s), CustomizeUi.Chalk);
     }
 
     /// <summary>"Page area" card: lines per page, line length, and the log view.</summary>
@@ -380,7 +380,7 @@ public partial class MeasureMenu : CustomMenu
             VariationTransform = new Transform2D(1, 0, 0.22f, 1, 0, 0),
         };
         Vector2 p = box.Position + new Vector2(14, 28) * s;
-        DrawString(serif, p, "Page area", HorizontalAlignment.Left, -1, (int)(19 * s), PaperStyle.Red);
+        this.Write(serif, p, "Page area", HorizontalAlignment.Left, -1, (int)(19 * s), PaperStyle.Red);
 
         // Same rules as PageGeometry: units per cm stay the same, margins too.
         float wu = Mathf.Round((Look.WidthCm - PageGeometry.CoverOverhangW) * PageGeometry.UnitsPerCmX);
@@ -400,14 +400,14 @@ public partial class MeasureMenu : CustomMenu
         }
         DrawRect(page, PaperStyle.Ink, false, 1.2f * s);
         Vector2 q = p + new Vector2(88 * s, 36 * s);
-        DrawString(PaperStyle.Abril, q, lines.ToString(), HorizontalAlignment.Left, -1, (int)(22 * s), PaperStyle.Ink);
-        DrawString(PaperStyle.Jost, q + new Vector2(0, 14 * s), "LINES / PAGE", HorizontalAlignment.Left, -1, (int)(9 * s), PaperStyle.Ink);
-        DrawString(PaperStyle.Abril, q + new Vector2(0, 46 * s), $"{lineCm:0.0} cm", HorizontalAlignment.Left, -1, (int)(18 * s), PaperStyle.Ink);
-        DrawString(PaperStyle.Jost, q + new Vector2(0, 60 * s), "LINE LENGTH", HorizontalAlignment.Left, -1, (int)(9 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Abril, q, lines.ToString(), HorizontalAlignment.Left, -1, (int)(22 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, q + new Vector2(0, 14 * s), "LINES / PAGE", HorizontalAlignment.Left, -1, (int)(9 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Abril, q + new Vector2(0, 46 * s), $"{lineCm:0.0} cm", HorizontalAlignment.Left, -1, (int)(18 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, q + new Vector2(0, 60 * s), "LINE LENGTH", HorizontalAlignment.Left, -1, (int)(9 * s), PaperStyle.Ink);
         Vector2 v = box.Position + new Vector2(14, 176) * s;
         DrawLine(v + new Vector2(0, -14 * s), v + new Vector2(box.Size.X - 28 * s, -14 * s), new Color(0, 0, 0, 0.2f), 1);
-        DrawString(PaperStyle.Jost, v, "LOG VIEW", HorizontalAlignment.Left, -1, (int)(9 * s), PaperStyle.Ink);
-        DrawString(PaperStyle.Jost, v + new Vector2(0, 18 * s), LogView(wu, hu), HorizontalAlignment.Left, box.Size.X - 24 * s, (int)(13 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, v, "LOG VIEW", HorizontalAlignment.Left, -1, (int)(9 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, v + new Vector2(0, 18 * s), LogView(wu, hu), HorizontalAlignment.Left, box.Size.X - 24 * s, (int)(13 * s), PaperStyle.Ink);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 

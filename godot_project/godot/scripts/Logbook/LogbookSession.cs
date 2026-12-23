@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using MyEngineeringLogbook.Logbook.Model;
 using MyEngineeringLogbook.Logbook.Text;
 using MyEngineeringLogbook.Logbook.Tools;
@@ -111,6 +112,21 @@ public class LogbookSession
         if (e == null) yield break;
         foreach (Item it in e.Items)
             if (it.Page == page) yield return it;
+    }
+
+    /// <summary>The text of a page, one string for each paragraph, for the speaker.</summary>
+    public IEnumerable<string> WordsOn(int page)
+    {
+        Entry e = page >= Current.FirstPage ? Current : Notebook.EntryAt(page);
+        if (e == null) yield break;
+        foreach (var part in LinesOn(page).GroupBy(l => l.Para))
+        {
+            string all = e.Paragraphs[part.Key].PlainText;
+            int from = Math.Min(part.Min(l => l.Start), all.Length), to = Math.Min(part.Max(l => l.End), all.Length);
+            if (all[from..to].Trim() is { Length: > 0 } words) yield return words;
+        }
+        int pictures = ItemsOn(page).Count(i => i is ImageItem);
+        if (pictures > 0) yield return pictures == 1 ? "There is a picture on this page." : $"There are {pictures} pictures on this page.";
     }
 
     /// <summary>True on the last page of a sealed entry (where the seal is drawn).</summary>

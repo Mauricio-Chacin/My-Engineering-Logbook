@@ -33,11 +33,16 @@ public partial class DeskHints : Control
     private Rect2 ChipFor(string label, bool right)
     {
         float s = S;
-        float w = 130 + PaperStyle.Jost.GetStringSize(label ?? "", HorizontalAlignment.Left, -1, 22).X;
+        float w = 90 + CapWidth(right) + WordWidth(label ?? "");
         return right
             ? new Rect2(new Vector2(Size.X - (w + 30) * s, Size.Y * 0.47f), new Vector2(w, 64) * s)
             : new Rect2(new Vector2(30 * s, Size.Y * 0.47f), new Vector2(w, 64) * s);
     }
+    /// <summary>Width of the key: wider for a long name like "Ctrl+D".</summary>
+    private float CapWidth(bool right) => Mathf.Max(40, WordWidth(Shortcuts.Label(right ? "right" : "left")) + 20);
+    /// <summary>Width of a word on a chip, with the letter size picked in Settings.</summary>
+    private float WordWidth(string word)
+        => PaperStyle.Jost.GetStringSize(word, HorizontalAlignment.Left, -1, Letters.Size(this, Mathf.Max(1, (int)(22 * S)))).X / Mathf.Max(0.01f, S);
     private Rect2 RightChip => ChipFor(Right, true);
     private Rect2 LeftChip => ChipFor(Left, false);
 
@@ -71,8 +76,8 @@ public partial class DeskHints : Control
     {
         if (!Showing) return;
         float s = S;
-        if (Right != null) DrawChip(RightChip, Right, "D", true, s);
-        if (Left != null) DrawChip(LeftChip, Left, "A", false, s);
+        if (Right != null) DrawChip(RightChip, Right, Shortcuts.Label("right"), true, s);
+        if (Left != null) DrawChip(LeftChip, Left, Shortcuts.Label("left"), false, s);
 
         // first launch: a sticky note under the bookshelf hint
         if (AtDesk && FirstLaunch)
@@ -83,9 +88,9 @@ public partial class DeskHints : Control
             DrawRect(new Rect2(local.Position + new Vector2(6, 8) * s, local.Size), new Color(0, 0, 0, 0.3f));
             DrawRect(local, new Color("F3E27A"));
             DrawRect(new Rect2(local.Position + new Vector2(local.Size.X * 0.35f, -14 * s), new Vector2(local.Size.X * 0.3f, 28 * s)), new Color("7FB1BD", 0.75f));
-            DrawString(Hand, local.Position + new Vector2(0, 58 * s), "No logbooks yet!", HorizontalAlignment.Center, local.Size.X, (int)(30 * s), PaperStyle.Ink);
-            DrawString(PaperStyle.Jost, local.Position + new Vector2(0, 98 * s), "Press D to turn your chair", HorizontalAlignment.Center, local.Size.X, (int)(20 * s), PaperStyle.Ink);
-            DrawString(PaperStyle.Jost, local.Position + new Vector2(0, 124 * s), "to the bookshelf and add one.", HorizontalAlignment.Center, local.Size.X, (int)(20 * s), PaperStyle.Ink);
+            this.Write(Hand, local.Position + new Vector2(0, 58 * s), "No logbooks yet!", HorizontalAlignment.Center, local.Size.X, (int)(30 * s), PaperStyle.Ink);
+            this.Write(PaperStyle.Jost, local.Position + new Vector2(0, 98 * s), Shortcuts.KeysOf("right").Count > 0 ? $"Press {Shortcuts.Label("right")} to turn your chair" : "Click here to turn your chair", HorizontalAlignment.Center, local.Size.X, (int)(20 * s), PaperStyle.Ink);
+            this.Write(PaperStyle.Jost, local.Position + new Vector2(0, 124 * s), "to the bookshelf and add one.", HorizontalAlignment.Center, local.Size.X, (int)(20 * s), PaperStyle.Ink);
             DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
     }
@@ -96,13 +101,14 @@ public partial class DeskHints : Control
         box.SetCornerRadiusAll((int)(8 * s));
         DrawStyleBox(box, r);
         // key cap
-        Rect2 cap = new(r.Position + new Vector2(right ? r.Size.X - 64 * s : 52 * s, 12 * s), new Vector2(40, 40) * s);
+        float wide = CapWidth(right) * s;
+        Rect2 cap = new(r.Position + new Vector2(right ? r.Size.X - 24 * s - wide : 52 * s, 12 * s), new Vector2(wide, 40 * s));
         var capBox = PaperStyle.Box(new Color("FFFDF8"), 2, 2);
         capBox.SetCornerRadiusAll((int)(6 * s));
         DrawStyleBox(capBox, cap);
-        DrawString(PaperStyle.Jost, cap.Position + new Vector2(0, 29 * s), key, HorizontalAlignment.Center, cap.Size.X, (int)(22 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, cap.Position + new Vector2(0, 29 * s), key, HorizontalAlignment.Center, cap.Size.X, (int)(22 * s), PaperStyle.Ink);
         float tx = right ? r.Position.X + 18 * s : cap.End.X + 14 * s;
-        DrawString(PaperStyle.Jost, new Vector2(tx, r.Position.Y + 41 * s), label, HorizontalAlignment.Left, -1, (int)(22 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, new Vector2(tx, r.Position.Y + 41 * s), label, HorizontalAlignment.Left, -1, (int)(22 * s), PaperStyle.Ink);
         // arrow pointing where the chair turns
         float ay = r.GetCenter().Y;
         if (right)

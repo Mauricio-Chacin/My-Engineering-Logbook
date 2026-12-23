@@ -36,16 +36,24 @@ public partial class WindowView : Node
     {
         Name = "WindowView";
         view.MaterialOverride = _material;
-        Part = PartOf(DateTime.Now.Hour);
+        Part = Wanted();
         _material.SetShaderParameter("view_now", TextureOf(Part));
     }
 
     public override void _Ready()
     {
         var clock = new Timer { WaitTime = CheckEverySeconds, Autostart = true };
-        clock.Timeout += () => Show(PartOf(DateTime.Now.Hour));
+        clock.Timeout += () => Show(Wanted());
         AddChild(clock);
+        Prefs.Changed += Look;
     }
+
+    public override void _ExitTree() => Prefs.Changed -= Look;
+
+    private void Look() => Show(Wanted(), 0.4f);
+
+    /// <summary>The picture of the hour, or the one picked in the Settings menu ("Outside the window").</summary>
+    public static DayPart Wanted() => Enum.TryParse(Prefs.Now.Graphics.View, true, out DayPart always) ? always : PartOf(DateTime.Now.Hour);
 
     /// <summary>Fades to another part of the day (does nothing if it is already shown).</summary>
     public void Show(DayPart part, float seconds = FadeSeconds)
@@ -59,6 +67,6 @@ public partial class WindowView : Node
         _fade.TweenMethod(Callable.From<float>(k => _material.SetShaderParameter("fade", k)), 0f, 1f, seconds);
     }
 
-    private static Texture2D TextureOf(DayPart part)
+    public static Texture2D TextureOf(DayPart part)
         => GD.Load<Texture2D>($"res://assets/textures/window_{part.ToString().ToLowerInvariant()}.png");
 }

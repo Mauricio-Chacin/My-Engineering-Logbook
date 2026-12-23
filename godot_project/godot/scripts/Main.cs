@@ -27,7 +27,7 @@ namespace MyEngineeringLogbook;
 /// </summary>
 public partial class Main : Node3D
 {
-	private enum State { RoomOnly, WaitingForStart, MovingToDesk, Facing, Turning, InShelf, InLog, InCustom, InBoard, InPinFlow, Exiting }
+	private enum State { RoomOnly, WaitingForStart, MovingToDesk, Facing, Turning, InShelf, InLog, InCustom, InBoard, InPinFlow, InSettings, Exiting }
 	/// <summary>Where the chair faces, in the order D turns it (A goes back).</summary>
 	public enum Spot { Desk, Shelf, Door, Board }
 	private static readonly string[] SpotNames = { "desk", "bookshelf", "back door", "cork board" };
@@ -155,6 +155,7 @@ public partial class Main : Node3D
 		_hints.TurnLeft += () => { if (_state == State.Facing) Turn(-1); };
 		RefreshDesk();
 		AddLoria();      // the guide: phone, tutorials, first visit (scripts/Loria)
+		AddSettings();   // the laptop, and the settings at work (scripts/Settings)
 
 		if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--bench") >= 0)
 			AddChild(new Dev.Bench());        // developer frame-time benchmark (see scripts/Dev)
@@ -211,11 +212,12 @@ public partial class Main : Node3D
 		}
 		// Turn the chair around the room: D = next spot (to the right), A = back.
 		// Esc away from the desk turns straight back to it.
-		if (ev is InputEventKey { Pressed: true, Echo: false } key && _state == State.Facing)
+		// (These keys can be changed in the Settings menu: see scripts/Settings/Shortcuts.cs.)
+		if (_state == State.Facing)
 		{
-			if (key.Keycode == Key.D) Turn(1);
-			else if (key.Keycode == Key.A) Turn(-1);
-			else if (key.Keycode == Key.Escape && _spot != Spot.Desk) TurnTo(Spot.Desk);
+			if (Shortcuts.Hit(ev, "right")) Turn(1);
+			else if (Shortcuts.Hit(ev, "left")) Turn(-1);
+			else if (Shortcuts.Hit(ev, "back") && _spot != Spot.Desk) TurnTo(Spot.Desk);
 		}
 	}
 
@@ -500,7 +502,7 @@ public partial class Main : Node3D
 			_custom.Open();
 		}
 		else
-			GD.Print($"Menu not built yet: {id}");   // Settings comes later: Loria says so (Main.Loria.cs)
+			OpenSettings();   // the laptop (scripts/Settings)
 	}
 
 	private void OpenLog()

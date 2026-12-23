@@ -118,6 +118,30 @@ public partial class LogbookScreen
         _status.Position = new Vector2(a.X, b.Y + 8);
         _hint.Position = new Vector2(a.X, b.Y + 8);
         _hint.Visible = !_status.Visible && !_view.Single;
+        _readButton.Visible = _readOnly && Prefs.Now.Access.Speaker;       // a finished logbook has no toolbar
+        _readButton.Position = new Vector2((vp.X - _readButton.Size.X) / 2, Mathf.Max(8, a.Y - _readButton.Size.Y - 8));
+    }
+
+    // ---- Reading out loud (Speaker, in the Accessibility settings) --------------------
+
+    private Button _readButton;                        // only for a finished logbook
+
+    /// <summary>Reads the open page (or both pages) out loud; again = stop.</summary>
+    private void ReadOutLoud()
+    {
+        if (Speaker.Now.Reading) { Speaker.Now.StopReading(); return; }
+        int left = _left;
+        int side = _view.Single ? _view.Side : 0;
+        var words = new System.Collections.Generic.List<string>();
+        for (int page = left; page <= left + 1; page++)
+        {
+            if ((side < 0 && page != left) || (side > 0 && page == left)) continue;
+            int before = words.Count;
+            words.AddRange(_session.WordsOn(page));
+            if (words.Count > before) words.Insert(before, $"Page {page}.");
+        }
+        if (words.Count == 0) words.Add("Nothing is written here yet.");
+        Speaker.Now.Read(words, () => _state == State.Editing && _left == left && (_view.Single ? _view.Side : 0) == side);
     }
 
     // ---- One page at a time (narrow window) ----------------------------------------

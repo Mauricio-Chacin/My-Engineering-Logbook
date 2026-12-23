@@ -1,3 +1,4 @@
+using System;
 using Godot;
 
 namespace MyEngineeringLogbook.Customize;
@@ -50,8 +51,9 @@ public static class Cursors
     /// <summary>Eraser pointer (its rubbing end is the hotspot).</summary>
     public static void Eraser()
     {
-        _eraser ??= Make(EraserSvg, 1.1f);
-        SetAll(_eraser, new Vector2(9.3f, 29f) * 1.1f);
+        _now = Eraser;
+        _eraser ??= Make(EraserSvg, 1.1f * Grow);
+        SetAll(_eraser, new Vector2(9.3f, 29f) * 1.1f * Grow);
     }
 
     private static ImageTexture Make(string svg, float scale)
@@ -64,6 +66,9 @@ public static class Cursors
     /// <summary>Paintbrush pointer with its tip in a color.</summary>
     public static void Brush(Color tip, float scale = 1f)
     {
+        float asked = scale;
+        _now = () => Brush(tip, asked);
+        scale *= Grow;
         if (_brush == null || tip != _brushColor)
         {
             _brushColor = tip;
@@ -78,6 +83,9 @@ public static class Cursors
     /// <summary>Glove pointer (index finger tip is the hotspot).</summary>
     public static void Hand(float scale = 0.9f)
     {
+        float asked = scale;
+        _now = () => Hand(asked);
+        scale *= Grow;
         _hand ??= Make(HandSvg, scale);
         SetAll(_hand, new Vector2(21.5f, 1f) * scale);
     }
@@ -85,20 +93,42 @@ public static class Cursors
     /// <summary>Triangular pointer (used by the Log screen).</summary>
     public static void Triangle()
     {
+        _now = Triangle;
+        if (_big) { _bigPointer ??= Make(BigSvg, 1f); SetAll(_bigPointer, new Vector2(6, 4)); return; }
         _triangle ??= Make(TriangleSvg, 1f);
         SetAll(_triangle, new Vector2(2.5f, 2.5f));
     }
 
-    /// <summary>Back to the normal system pointers.</summary>
+    // The big yellow pointer of the Accessibility settings.
+    private const string BigSvg = @"<svg width=""64"" height=""72"" viewBox=""0 0 32 36"" xmlns=""http://www.w3.org/2000/svg"">
+<path d=""M3 2v26l7-6 5 11 6-3-5-10h9z"" fill=""#F4E27A"" stroke=""#29282A"" stroke-width=""3"" stroke-linejoin=""round""/>
+</svg>";
+    private static ImageTexture _bigPointer;
+    private static bool _big;
+    private static float Grow => _big ? 1.8f : 1f;
+    private static Action _now = Reset;                       // the pointer in use, to show it again when the size changes
+
+    /// <summary>Big mouse pointer on or off (Accessibility settings).</summary>
+    public static void SetBig(bool big)
+    {
+        if (_big == big) return;
+        _big = big;
+        _brush = _hand = _triangle = _eraser = null;          // drawn again at the new size
+        _now();
+    }
+
+    /// <summary>Back to the normal pointers: the ones of the system, or the big one.</summary>
     public static void Reset()
     {
-        foreach (Input.CursorShape shape in new[] { Input.CursorShape.Arrow, Input.CursorShape.PointingHand, Input.CursorShape.Drag, Input.CursorShape.Move })
-            Input.SetCustomMouseCursor(null, shape);
+        _now = Reset;
+        if (_big) { _bigPointer ??= Make(BigSvg, 1f); SetAll(_bigPointer, new Vector2(6, 4)); return; }
+        foreach (Input.CursorShape shape in Shapes) Input.SetCustomMouseCursor(null, shape);
     }
+
+    private static readonly Input.CursorShape[] Shapes = { Input.CursorShape.Arrow, Input.CursorShape.PointingHand, Input.CursorShape.Drag, Input.CursorShape.Move };
 
     private static void SetAll(Texture2D tex, Vector2 hotspot)
     {
-        foreach (Input.CursorShape shape in new[] { Input.CursorShape.Arrow, Input.CursorShape.PointingHand, Input.CursorShape.Drag, Input.CursorShape.Move })
-            Input.SetCustomMouseCursor(tex, shape, hotspot);
+        foreach (Input.CursorShape shape in Shapes) Input.SetCustomMouseCursor(tex, shape, hotspot);
     }
 }

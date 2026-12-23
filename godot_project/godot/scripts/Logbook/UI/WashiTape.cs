@@ -28,7 +28,10 @@ public partial class WashiTape : Control
         DrawColoredPolygon(outline.ToArray(), new Color(Tape, 0.94f));
 
         for (float x = -h; x < w; x += 26)
-            DrawLine(new Vector2(x, h), new Vector2(x + h, 0), Stripe, 9f);
+        {
+            float a = Mathf.Max(x, 6), b = Mathf.Min(x + h, w - 6);      // inside the tape: nothing past the torn ends
+            if (b > a) DrawLine(new Vector2(a, h - (a - x)), new Vector2(b, h - (b - x)), Stripe, 9f);
+        }
         DrawDashedLine(new Vector2(16, 7), new Vector2(w - 16, 7), Stitch, 2f, 10f);
         DrawDashedLine(new Vector2(16, h - 7), new Vector2(w - 16, h - 7), Stitch, 2f, 10f);
     }

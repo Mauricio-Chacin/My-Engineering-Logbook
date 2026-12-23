@@ -66,6 +66,7 @@ public partial class LibraryCard : Control
             _sort[i].AddThemeFontSizeOverride("font_size", 14);
             _sort[i].Position = new Vector2(330 + i * 140, 196);
             _sort[i].Size = new Vector2(130, 40);
+            _sort[i].SetMeta(Letters.KeepWidth, true);
             AddChild(_sort[i]);
         }
         AddPhoto();
@@ -135,7 +136,7 @@ public partial class LibraryCard : Control
         var tab = PaperStyle.Box(new Color("2F7690"), 3, 0);
         tab.SetCornerRadiusAll(10);
         DrawStyleBox(tab, MenuTab);
-        DrawString(caps, MenuTab.Position + new Vector2(0, 32), "MENU", HorizontalAlignment.Center, MenuTab.Size.X, 18, CustomizeUi.Chalk);
+        this.Write(caps, MenuTab.Position + new Vector2(0, 32), "MENU", HorizontalAlignment.Center, MenuTab.Size.X, 18, CustomizeUi.Chalk);
 
         // the card
         DrawRect(new Rect2(10, 12, W, H), new Color(0, 0, 0, 0.45f));
@@ -154,20 +155,20 @@ public partial class LibraryCard : Control
         head.SetBorderWidthAll(3);
         DrawStyleBox(head, new Rect2(0, 0, W, 60));
         DrawRect(new Rect2(W / 2 - 40, 16, 80, 16), new Color("4A2A1F"));
-        DrawString(PaperStyle.Abril, new Vector2(28, 44), "Library Card", HorizontalAlignment.Left, -1, 30, CustomizeUi.Chalk);
-        DrawString(caps, new Vector2(W - 400, 40), "ROOM SHELF · MEMBER ID", HorizontalAlignment.Right, 370, 15, CustomizeUi.Chalk);
+        this.Write(PaperStyle.Abril, new Vector2(28, 44), "Library Card", HorizontalAlignment.Left, -1, 30, CustomizeUi.Chalk);
+        this.Write(caps, new Vector2(W - 400, 40), "ROOM SHELF · MEMBER ID", HorizontalAlignment.Right, 370, 15, CustomizeUi.Chalk);
 
-        DrawString(caps, new Vector2(262, 106), "MEMBER", HorizontalAlignment.Left, -1, 13, PaperStyle.Ink);
-        DrawString(PaperStyle.Abril, new Vector2(342, 108), _member, HorizontalAlignment.Left, 300, 22, PaperStyle.Ink);
-        DrawString(caps, new Vector2(660, 106), "LOGBOOKS", HorizontalAlignment.Left, -1, 13, PaperStyle.Ink);
-        DrawString(PaperStyle.Abril, new Vector2(782, 108), _shelf.Lib.Books.Count.ToString(), HorizontalAlignment.Left, -1, 22, PaperStyle.Red);
+        this.Write(caps, new Vector2(262, 106), "MEMBER", HorizontalAlignment.Left, 76, 13, PaperStyle.Ink);
+        this.Write(PaperStyle.Abril, new Vector2(342, 108), _member, HorizontalAlignment.Left, 300, 22, PaperStyle.Ink);
+        this.Write(caps, new Vector2(660, 106), "LOGBOOKS", HorizontalAlignment.Left, 116, 13, PaperStyle.Ink);
+        this.Write(PaperStyle.Abril, new Vector2(782, 108), _shelf.Lib.Books.Count.ToString(), HorizontalAlignment.Left, -1, 22, PaperStyle.Red);
 
         // magnifier inside the search pill
         Vector2 g = _search.Position + new Vector2(30, 25);
         DrawArc(g, 10, 0, Mathf.Tau, 20, PaperStyle.Ink, 3, true);
         DrawLine(g + new Vector2(7, 7), g + new Vector2(15, 15), PaperStyle.Ink, 4);
 
-        DrawString(caps, new Vector2(262, 222), "SORT", HorizontalAlignment.Left, -1, 13, PaperStyle.Ink);
+        this.Write(caps, new Vector2(262, 222), "SORT", HorizontalAlignment.Left, -1, 13, PaperStyle.Ink);
         // star on the FAVORITES chip
         Vector2 sc = _sort[2].Position + new Vector2(16, 20);
         var star = ShelfOverlay.StarPoints(sc, 8);
@@ -177,10 +178,10 @@ public partial class LibraryCard : Control
         DrawPolyline(o, PaperStyle.Ink, 1.5f, true);
 
         DrawLine(new Vector2(262, 250), new Vector2(W - 36, 250), PaperStyle.Red, 1.5f);
-        DrawString(caps, new Vector2(262, 280), "EXP DATE", HorizontalAlignment.Left, -1, 13, PaperStyle.Ink);
-        DrawString(PaperStyle.Jost, new Vector2(352, 282), $"12 / {DateTime.Now.Year + 4}", HorizontalAlignment.Left, -1, 19, PaperStyle.Ink);
-        DrawString(caps, new Vector2(470, 280), "ID No.", HorizontalAlignment.Left, -1, 13, PaperStyle.Ink);
-        DrawString(PaperStyle.Jost, new Vector2(536, 282), _idNo.ToString("0000"), HorizontalAlignment.Left, -1, 19, PaperStyle.Ink);
+        this.Write(caps, new Vector2(262, 280), "EXP DATE", HorizontalAlignment.Left, 86, 13, PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, new Vector2(352, 282), $"12 / {DateTime.Now.Year + 4}", HorizontalAlignment.Left, 112, 19, PaperStyle.Ink);
+        this.Write(caps, new Vector2(470, 280), "ID No.", HorizontalAlignment.Left, 62, 13, PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, new Vector2(536, 282), _idNo.ToString("0000"), HorizontalAlignment.Left, -1, 19, PaperStyle.Ink);
         // barcode
         var rng = new RandomNumberGenerator { Seed = (ulong)_idNo + 7 };
         float x = 720;

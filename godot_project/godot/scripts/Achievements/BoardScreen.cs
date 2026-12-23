@@ -233,16 +233,25 @@ public partial class BoardScreen : Node
         else if (_vp.RenderTargetUpdateMode == SubViewport.UpdateMode.Always) _vp.RenderTargetUpdateMode = SubViewport.UpdateMode.Once;
     }
 
-    public override void _UnhandledKeyInput(InputEvent ev)
+    public override void _UnhandledInput(InputEvent ev)
     {
-        if (!IsOpen || ev is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (UseKey(ev)) GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>The shortcuts of the board; true if this was one of them.</summary>
+    public bool UseKey(InputEvent ev)
+    {
+        if (!IsOpen) return false;
         if (Zoomed)
         {
-            if (k.Keycode == Key.Escape) { Unzoom(); GetViewport().SetInputAsHandled(); }
-            return;
+            if (Prefs.Now.Access.Speaker && Shortcuts.Hit(ev, "read")) _overlay.ReadOutLoud();
+            else if (Shortcuts.Hit(ev, "back")) Unzoom();
+            else return false;
         }
-        if (k.Keycode == Key.Left) { ShowYear(Year - 1); GetViewport().SetInputAsHandled(); }
-        else if (k.Keycode == Key.Right) { ShowYear(Year + 1); GetViewport().SetInputAsHandled(); }
-        else if (k.Keycode is Key.D or Key.Escape) { GetViewport().SetInputAsHandled(); Close(); }
+        else if (Shortcuts.Hit(ev, "year.prev")) ShowYear(Year - 1);
+        else if (Shortcuts.Hit(ev, "year.next")) ShowYear(Year + 1);
+        else if (Shortcuts.Hit(ev, "right") || Shortcuts.Hit(ev, "back")) Close();
+        else return false;
+        return true;
     }
 }

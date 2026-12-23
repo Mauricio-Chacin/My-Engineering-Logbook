@@ -25,12 +25,6 @@ public partial class Main : IHelp
         string[] args = OS.GetCmdlineUserArgs();
         _loria = new LoriaGuide(this) { Name = "Loria", SpeaksFirst = args.Contains("--loria") || !(args.Contains("--bench") || args.Contains("--demo")) };
         AddChild(_loria);
-        _buttons[0].Pressed += _ =>                 // Settings is not built yet: Loria says so
-        {
-            if (_state != State.Facing || _spot != Spot.Desk) return;
-            ShowHints();                            // OnMenuPressed hid them, but we stay at the desk
-            _loria.SettingsSoon();
-        };
     }
 
     private void ShowHints() => _hints.Show(SpotNames[((int)_spot + 3) % 4], SpotNames[((int)_spot + 1) % 4], _spot == Spot.Desk);
@@ -119,7 +113,6 @@ public partial class Main : IHelp
             case "laptop": Things(g, laptop, _buttons[0]); break;
             case "log": Things(g, book, _buttons[1]); break;
             case "custom": Things(g, mat, _buttons[2]); break;
-            case "settings.button": Things(g, _buttons[0]); break;
             case "shelf": Things(g, GetNode<Node3D>("Room/Bookshelf")); break;
             case "shelf.button": Things(g, _shelfButton); break;
             case "board": Things(g, GetNode<Node3D>("Room/Corkboard")); break;

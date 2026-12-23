@@ -173,7 +173,7 @@ public partial class CollectionDropdown : Control
         }
         string text = empty ? (PickMode ? Placeholder : "All logbooks") : Value;
         Color col = empty && PickMode ? new Color(PaperStyle.Ink, 0.5f) : PaperStyle.Ink;
-        DrawString(PaperStyle.Jost, new Vector2(x, Size.Y / 2 + 7), text, HorizontalAlignment.Left, Size.X - x - 40, 19, col);
+        this.Write(PaperStyle.Jost, new Vector2(x, Size.Y / 2 + 7), text, HorizontalAlignment.Left, Size.X - x - 40, 19, col);
         // chevron (points up when open)
         Vector2 c = new(Size.X - 24, Size.Y / 2);
         float d = (IsOpen != OpensUp) ? -1 : 1;

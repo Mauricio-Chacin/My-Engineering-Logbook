@@ -56,7 +56,7 @@ public partial class ShelfOverlay : Control
         label.AddThemeColorOverride("font_color", CustomizeUi.Chalk);
         _title.AddChild(label);
         AddChild(_title);
-        _back = CustomizeUi.KeyChip("A / Esc", "back to desk", () => _shelf.Close());
+        _back = CustomizeUi.KeyChip("back to desk", () => _shelf.Close(), "left", "back");
         AddChild(_back);
 
         _card = new LibraryCard(_shelf);
@@ -169,8 +169,7 @@ public partial class ShelfOverlay : Control
         if (ev is InputEventMouseButton { Pressed: true } mb)
         {
             if (_card.DropdownOpen) { _card.Collections.Close(); AcceptEvent(); return; }   // click outside the list: close it
-            if (mb.ButtonIndex == MouseButton.WheelUp) { _shelf.GoToRow(_shelf.Row - 1); AcceptEvent(); return; }
-            if (mb.ButtonIndex == MouseButton.WheelDown) { _shelf.GoToRow(_shelf.Row + 1); AcceptEvent(); return; }
+            if (_shelf.UseKey(mb)) { AcceptEvent(); return; }          // the wheel: another row
             if (mb.ButtonIndex != MouseButton.Left) return;
             Vector2 p = mb.Position;
             if (UpButton.HasPoint(p)) { _shelf.GoToRow(_shelf.Row - 1); AcceptEvent(); return; }
@@ -217,11 +216,11 @@ public partial class ShelfOverlay : Control
         {
             Rect2 r = _shelf.PlusRect();
             Vector2 at = new(r.End.X + 40 * s, r.Position.Y + 10 * s);
-            DrawString(Hand, at, "start here: add your first logbook", HorizontalAlignment.Left, -1, (int)(34 * s), CustomizeUi.Chalk);
-            DrawString(Hand, new Vector2(Size.X * 0.42f, r.GetCenter().Y + 40 * s), "books stand here, left to right, oldest first", HorizontalAlignment.Left, -1, (int)(22 * s), new Color(CustomizeUi.Chalk, 0.6f));
+            this.Write(Hand, at, "start here: add your first logbook", HorizontalAlignment.Left, -1, (int)(34 * s), CustomizeUi.Chalk);
+            this.Write(Hand, new Vector2(Size.X * 0.42f, r.GetCenter().Y + 40 * s), "books stand here, left to right, oldest first", HorizontalAlignment.Left, -1, (int)(22 * s), new Color(CustomizeUi.Chalk, 0.6f));
         }
         else if (_shelf.Spines.Count == 0 && _shelf.Filtering)
-            DrawString(Hand, new Vector2(Size.X * 0.3f, Size.Y * 0.35f), "no logbook matches", HorizontalAlignment.Left, -1, (int)(34 * s), CustomizeUi.Chalk);
+            this.Write(Hand, new Vector2(Size.X * 0.3f, Size.Y * 0.35f), "no logbook matches", HorizontalAlignment.Left, -1, (int)(34 * s), CustomizeUi.Chalk);
 
         // a logbook just placed on the shelf glows for a moment
         if (_flash > 0 && _flashId != null)
@@ -254,8 +253,8 @@ public partial class ShelfOverlay : Control
         DrawRound(DownButton, row < rows - 1, false, s);
         Rect2 c = RowCard;
         DrawStyleBox(PaperStyle.Box(PaperStyle.Paper, 2, 3), c);
-        DrawString(PaperStyle.Jost, c.Position + new Vector2(0, 22 * s), "ROW", HorizontalAlignment.Center, c.Size.X, (int)(14 * s), PaperStyle.Ink);
-        DrawString(PaperStyle.Abril, c.Position + new Vector2(0, 52 * s), $"{row + 1} / {rows}", HorizontalAlignment.Center, c.Size.X, (int)(24 * s), PaperStyle.Red);
+        this.Write(PaperStyle.Jost, c.Position + new Vector2(0, 22 * s), "ROW", HorizontalAlignment.Center, c.Size.X, (int)(14 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Abril, c.Position + new Vector2(0, 52 * s), $"{row + 1} / {rows}", HorizontalAlignment.Center, c.Size.X, (int)(24 * s), PaperStyle.Red);
     }
 
     private void DrawRound(Rect2 r, bool on, bool up, float s)
@@ -285,8 +284,8 @@ public partial class ShelfOverlay : Control
         DrawLine(c - new Vector2(rad * 0.5f, 0), c + new Vector2(rad * 0.5f, 0), PaperStyle.Ink, 4 * s);
         DrawLine(c - new Vector2(0, rad * 0.5f), c + new Vector2(0, rad * 0.5f), PaperStyle.Ink, 4 * s);
         int fs = (int)Mathf.Max(9, 13 * s);
-        DrawString(PaperStyle.Jost, new Vector2(r.Position.X - 20 * s, c.Y + rad + 26 * s), "NEW", HorizontalAlignment.Center, r.Size.X + 40 * s, fs, CustomizeUi.Chalk);
-        DrawString(PaperStyle.Jost, new Vector2(r.Position.X - 20 * s, c.Y + rad + 26 * s + fs * 1.3f), "LOGBOOK", HorizontalAlignment.Center, r.Size.X + 40 * s, fs, CustomizeUi.Chalk);
+        this.Write(PaperStyle.Jost, new Vector2(r.Position.X - 20 * s, c.Y + rad + 26 * s), "NEW", HorizontalAlignment.Center, r.Size.X + 40 * s, fs, CustomizeUi.Chalk);
+        this.Write(PaperStyle.Jost, new Vector2(r.Position.X - 20 * s, c.Y + rad + 26 * s + Letters.Size(this, fs) * 1.15f), "LOGBOOK", HorizontalAlignment.Center, r.Size.X + 40 * s, fs, CustomizeUi.Chalk);
     }
 
     private void DrawHoverTag(ShelfBook b, Rect2 tag, Rect2 spine, float s)
@@ -300,7 +299,7 @@ public partial class ShelfOverlay : Control
         DrawCircle(tag.Position + new Vector2(26, tag.Size.Y / 2) * new Vector2(s, 1), 5 * s, new Color("5C3526"));
         Font bold = PaperStyle.Jost;
         float x = tag.Position.X + 50 * s;
-        DrawString(bold, new Vector2(x, tag.Position.Y + 38 * s), b.Name, HorizontalAlignment.Left, tag.Size.X - 64 * s, (int)(24 * s), PaperStyle.Ink);
+        this.Write(bold, new Vector2(x, tag.Position.Y + 38 * s), b.Name, HorizontalAlignment.Left, tag.Size.X - 64 * s, (int)(24 * s), PaperStyle.Ink);
         string sub = $"Tag No. {b.Tag:000}";
         float sx = x;
         if (b.Collection != "")
@@ -310,7 +309,7 @@ public partial class ShelfOverlay : Control
             sx += 22 * s;
             sub = $"{b.Collection} · {sub}";
         }
-        DrawString(bold, new Vector2(sx, tag.Position.Y + 70 * s), sub, HorizontalAlignment.Left, tag.Size.X - 80 * s, (int)(17 * s), new Color(PaperStyle.Ink, 0.75f));
+        this.Write(bold, new Vector2(sx, tag.Position.Y + 70 * s), sub, HorizontalAlignment.Left, tag.Size.X - 80 * s, (int)(17 * s), new Color(PaperStyle.Ink, 0.75f));
 
         // favorite star (click to toggle)
         Rect2 st = StarRect(tag);
@@ -332,7 +331,7 @@ public partial class ShelfOverlay : Control
         if (b.Pinned)
         {
             Achievements.AchArt.Padlock(this, lc, 0.55f * s, false, false);
-            DrawString(Hand, new Vector2(lr.Position.X - 30 * s, lr.End.Y + 22 * s), "on your board", HorizontalAlignment.Center, lr.Size.X + 60 * s, (int)(18 * s), CustomizeUi.Chalk);
+            this.Write(Hand, new Vector2(lr.Position.X - 30 * s, lr.End.Y + 22 * s), "on your board", HorizontalAlignment.Center, lr.Size.X + 60 * s, (int)(18 * s), CustomizeUi.Chalk);
         }
         else Achievements.AchArt.Padlock(this, lc, 0.62f * s, _lockHover);
         // the trash can: delete the logbook
@@ -366,7 +365,7 @@ public partial class ShelfOverlay : Control
         bg.SetCornerRadiusAll((int)(10 * s));
         DrawStyleBox(bg, r);
         for (int i = 0; i < lines.Length; i++)
-            DrawString(i == 0 ? Achievements.AchArt.JostBold : PaperStyle.Jost, at + new Vector2(20, 38 + i * 28) * s, lines[i], HorizontalAlignment.Left, -1, (int)(19 * s), i == 0 ? Gold : new Color("E8D9C0"));
+            this.Write(i == 0 ? Achievements.AchArt.JostBold : PaperStyle.Jost, at + new Vector2(20, 38 + i * 28) * s, lines[i], HorizontalAlignment.Left, -1, (int)(19 * s), i == 0 ? Gold : new Color("E8D9C0"));
     }
 
     /// <summary>A 5-pointed star around c.</summary>

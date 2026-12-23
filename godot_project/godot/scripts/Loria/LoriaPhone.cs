@@ -56,7 +56,7 @@ public partial class LoriaPhone : Control
         float turn = -3 * _hover;
         if (Ringing && !_mouse) turn = 5 * Mathf.Sin(_time * Mathf.Tau * 2);
         else if (!_mouse && !Asleep && _time % 9 > 8.2f) turn = 7 * Mathf.Sin((_time % 9 - 8.2f) / 0.8f * Mathf.Tau * 2);   // a small shake now and then
-        RotationDegrees = turn;
+        RotationDegrees = Prefs.Now.Access.Still ? 0 : turn;
         Scale = Vector2.One * (1 + 0.12f * _hover);
         QueueRedraw();
     }
@@ -99,7 +99,7 @@ public partial class LoriaPhone : Control
             box.SetCornerRadiusAll((int)(10 * k));
             box.BorderColor = new Color(PaperStyle.Ink, _hover);
             DrawStyleBox(box, r);
-            DrawString(AchArt.Hand, r.Position + new Vector2(0, 36 * k), "Need help?", HorizontalAlignment.Center, w, size, new Color(PaperStyle.Ink, _hover));
+            this.Write(AchArt.Hand, r.Position + new Vector2(0, 36 * k), "Need help?", HorizontalAlignment.Center, w, size, new Color(PaperStyle.Ink, _hover));
         }
     }
 }

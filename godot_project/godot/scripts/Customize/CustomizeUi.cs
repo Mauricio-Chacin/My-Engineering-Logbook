@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using Godot;
 using MyEngineeringLogbook.Logbook.UI;
 
@@ -49,21 +50,22 @@ public static class CustomizeUi
     public static void Tag(CanvasItem c, Vector2 center, string text, float s)
     {
         int fs = (int)(16 * s);
+        fs = Letters.Size(c, fs);                         // the paper grows with its letters
         Vector2 size = PaperStyle.Jost.GetStringSize(text, HorizontalAlignment.Left, -1, fs) + new Vector2(24, 12) * s;
         var r = new Rect2(center - size / 2, size);
         c.DrawStyleBox(PaperStyle.Box(PaperStyle.Paper, 2, 3), r);
-        c.DrawString(PaperStyle.Jost, r.Position + new Vector2(12 * s, size.Y / 2 + fs * 0.35f), text, HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
+        c.Write(PaperStyle.Jost, r.Position + new Vector2(12 * s, size.Y / 2 + fs * 0.35f), text, HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
     }
 
     /// <summary>A chip that shows a keyboard key and what it does, e.g. [Esc] back to hub.
-    /// It is also clickable.</summary>
-    public static Button KeyChip(string key, string text, Action pressed)
+    /// It is also clickable. shortcuts = the actions whose keys it shows.</summary>
+    public static Button KeyChip(string text, Action pressed, params string[] shortcuts)
     {
-        // The button text leaves room on its left for the key cap.
-        var b = new Button { Text = new string(' ', key.Length * 2 + 3) + text };
+        var b = new Button();
         var box = PaperStyle.Box(new Color(0, 0, 0, 0), 0, 0);
         b.AddThemeStyleboxOverride("normal", box);
-        b.AddThemeStyleboxOverride("hover", PaperStyle.Box(new Color(1, 1, 1, 0.08f), 0, 0));
+        var hover = PaperStyle.Box(new Color(1, 1, 1, 0.08f), 0, 0);
+        b.AddThemeStyleboxOverride("hover", hover);
         b.AddThemeStyleboxOverride("pressed", box);
         b.AddThemeStyleboxOverride("focus", new StyleBoxEmpty());
         b.AddThemeFontOverride("font", PaperStyle.Jost);
@@ -75,8 +77,7 @@ public static class CustomizeUi
         // the key cap: a small paper key with the key name in dark ink
         var cap = new Label
         {
-            Text = key, MouseFilter = Control.MouseFilterEnum.Ignore,
-            Position = new Vector2(4, 5), Size = new Vector2(key.Length * 9 + 16, 24),
+            MouseFilter = Control.MouseFilterEnum.Ignore, Position = new Vector2(4, 5),
             HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
         };
         cap.AddThemeStyleboxOverride("normal", PaperStyle.Box(PaperStyle.Paper, 2, 2));
@@ -84,6 +85,22 @@ public static class CustomizeUi
         cap.AddThemeFontSizeOverride("font_size", 12);
         cap.AddThemeColorOverride("font_color", PaperStyle.Ink);
         b.AddChild(cap);
+        void ShowKeys()
+        {
+            string key = string.Join(" / ", shortcuts.Where(id => Shortcuts.KeysOf(id).Count > 0).Select(Shortcuts.Label));
+            b.Text = text;
+            cap.Text = key;
+            FitCap();
+        }
+        // the cap is as wide as its key, and the text of the button starts after it
+        void FitCap()
+        {
+            cap.Size = new Vector2(cap.GetMinimumSize().X + 8, 24);
+            box.ContentMarginLeft = hover.ContentMarginLeft = cap.Position.X + cap.Size.X + 10;
+        }
+        cap.MinimumSizeChanged += FitCap;
+        ShowKeys();
+        Prefs.Changed += ShowKeys;            // (these chips live as long as the app)
         return b;
     }
 
@@ -100,8 +117,8 @@ public static class CustomizeUi
             bool on = i == current;
             if (on) c.DrawCircle(p, rad, PaperStyle.Red);
             c.DrawArc(p, rad, 0, Mathf.Tau, 24, Chalk, 2f * s, true);
-            c.DrawString(PaperStyle.Abril, p + new Vector2(-rad, 6 * s), (i + 1).ToString(), HorizontalAlignment.Center, 2 * rad, (int)(15 * s), Chalk);
-            c.DrawString(f, p + new Vector2(-45 * s, 32 * s), StepNames[i], HorizontalAlignment.Center, 90 * s, (int)(10 * s), Chalk);
+            c.Write(PaperStyle.Abril, p + new Vector2(-rad, 6 * s), (i + 1).ToString(), HorizontalAlignment.Center, 2 * rad, (int)(15 * s), Chalk);
+            c.Write(f, p + new Vector2(-45 * s, 32 * s), StepNames[i], HorizontalAlignment.Center, 90 * s, (int)(10 * s), Chalk);
             if (i < 3)
             {
                 Vector2 a = p + new Vector2(rad + 6 * s, 0), b = p + new Vector2(gap - rad - 6 * s, 0);

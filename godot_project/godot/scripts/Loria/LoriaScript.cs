@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 
 namespace MyEngineeringLogbook.Loria;
@@ -73,7 +74,7 @@ public static class LoriaScript
             (Mood.Normal, "On your left is your personal laptop, which you can use to access the options menu, though you probably won’t, because I’m offering you an incredible service…"),
             (Mood.Mad, " Right?"),
             (Mood.Silly, " Hahaha, don’t worry, take a look if you want."),
-            (Mood.Erm, " (It’s coming soon. That’s what the marketing team told me, at least.)")) { Facing = Main.Spot.Desk },
+            (Mood.Erm, " (The marketing team said “soon” for months. I moved in first.)")) { Facing = Main.Spot.Desk },
         new(Side.Right, "log",
             (Mood.Cinema, "Right in the middle of it all is the main character of this game,"),
             (Mood.Erm, " or at least that’s what I’d say if we were inside some kind of game. Since we’re not, it’s simply your notebook: Gerber Notison 1st.")) { Facing = Main.Spot.Desk },
@@ -147,13 +148,40 @@ public static class LoriaScript
             (Mood.Wink, "That’s fine. If you change your mind, just tap the icon to call me.")),
     };
 
-    /// <summary>The Settings button on the desk: not built yet.</summary>
-    public static readonly Step[] Settings =
+    // ------------------------------------------------------------ at the computer (Settings menu)
+
+    /// <summary>What Loria says beside the Settings window: about each page and what you change.</summary>
+    public static readonly Dictionary<string, (Mood Mood, string Text)> Computer = new()
     {
-        new(Side.Left, "settings.button",
-            (Mood.Surprised, "Ah, the options menu!"),
-            (Mood.Silly, " It’s coming soon. The marketing team says “soon” a lot."),
-            (Mood.Wink, " Until then you have me, and I come without options.")),
+        ["Graphics"] = (Mood.Rockstar, "Graphics! Make me look good. I mean, the room. Make the room look good."),
+        ["Controls"] = (Mood.Erm, "Actually, the best key is the one you remember. Click any key to change it."),
+        ["Access"] = (Mood.Normal, "Anyone can be an engineer, so anyone should be able to use this place."),
+        ["fps30"] = (Mood.Silly, "30 pictures a second. Very cinematic. Like a movie, but with homework."),
+        ["fps60"] = (Mood.SuperHappy, "60! Look at me, I’m made of butter."),
+        ["mode"] = (Mood.Surprised, "Whoa, everything moved. Is it still me?"),
+        ["res"] = (Mood.Confused, "Counting the pixels… I lost count. Looks fine!"),
+        ["view"] = (Mood.Wink, "I moved the sun for you. Don’t tell the astronomers."),
+        ["key"] = (Mood.Wink, "New key saved. Your fingers will need a day or two."),
+        ["clash"] = (Mood.Confused, "Two actions, one key. Somebody has to move."),
+        ["off"] = (Mood.Bye, "Understood. I’ll be quiet. The switch stays here if you miss me."),
+        ["on"] = (Mood.SuperHappy, "I’m back! Did you miss me? Don’t answer that."),
+        ["voice"] = (Mood.HappyCoffee, "Now the computer reads things out loud. It has a nicer voice than me."),
+        ["colors"] = (Mood.Normal, "I moved the colors apart. My hair is still green. Trust me."),
+        ["text"] = (Mood.Normal, "Bigger letters. My jokes are now easier to see. Sorry."),
+        ["still"] = (Mood.HalfAwake, "No more moving. Finally, a break."),
+        ["calm"] = (Mood.Normal, "Good choice."),
+        ["reset"] = (Mood.HappyCoffee, "Everything here is like the first day."),
+        ["away"] = (Mood.Sleep, "Loria is off. It is still their computer, so they nap here. Turn them on again in Accessibility."),
+    };
+
+    /// <summary>"Show me around" in the Settings menu. Spot = what is lit up: a tab ("Graphics"...), all the tabs, or the reset button.</summary>
+    public static readonly (string Spot, Mood Mood, string Text)[] ComputerTour =
+    {
+        ("tabs", Mood.SuperHappy, "Welcome to my computer! The marketing team said “soon”, and here it is. Three tabs, that’s all."),
+        ("Graphics", Mood.Rockstar, "Graphics is how things look: the window, the size and how smooth it moves."),
+        ("Controls", Mood.Erm, "Actually, here you change every key of the app. If two actions want the same key, I’ll tell you."),
+        ("Access", Mood.Normal, "Accessibility has a voice that reads the menus, color modes, bigger letters and, well… a switch to turn me off."),
+        ("reset", Mood.Wink, "And if you break something, this button puts the page back. Nobody saw anything."),
     };
 
     /// <summary>Writing in the logbook.</summary>
@@ -181,7 +209,7 @@ public static class LoriaScript
             (Mood.Rockstar, "Sign in to GitHub here and pick a repository. Every entry you seal goes there as a PDF."),
             (Mood.Confused, " Why is it called GitHub instead of Cathub???")),
         new(Side.Left, "corner",
-            (Mood.Normal, "The folded corner turns the page. Ctrl+Z undoes, Esc takes you back to the desk,"),
+            (Mood.Normal, "The folded corner turns the page. #key.undo undoes, #key.back takes you back to the desk,"),
             (Mood.HappyCoffee, " and everything saves by itself.")),
         new(Side.Left, "seal",
             (Mood.Cinema, "And this is the DONE seal."),
@@ -203,7 +231,7 @@ public static class LoriaScript
         new(Side.Left, "tool.3",
             (Mood.Erm, "4. The paper organizer: the paper inside and the material of the cover.")),
         new(Side.Left, "esc",
-            (Mood.Bye, "Happy with the look? Press Esc and back to the desk."),
+            (Mood.Bye, "Happy with the look? Press #key.back and back to the desk."),
             (Mood.TiredCoffee, " We still have work to write down, you know.")),
     };
 
@@ -345,7 +373,7 @@ public static class LoriaScript
             (Mood.Wink, "Write the title on the white part of the photo.")) { Prepare = "step.2", High = true },
         new(Side.Left, "pin",
             (Mood.Rockstar, "Pin It! And up it goes to your board."),
-            (Mood.Normal, " No time now? Press Esc and finish it later from the padlock on the shelf.")) { Prepare = "step.2" },
+            (Mood.Normal, " No time now? Press #key.back and finish it later from the padlock on the shelf.")) { Prepare = "step.2" },
     };
 
     /// <summary>A finished logbook: read only, no toolbar.</summary>
@@ -356,7 +384,7 @@ public static class LoriaScript
             (Mood.Normal, " You can read every page, but the pen stays outside.")),
         new(Side.Left, "corner",
             (Mood.Normal, "The folded corners turn the pages, the mouse wheel zooms,"),
-            (Mood.Bye, " and Esc takes you back to the desk.")),
+            (Mood.Bye, " and #key.back takes you back to the desk.")),
     };
 
     /// <summary>One of these when you enter the room.</summary>

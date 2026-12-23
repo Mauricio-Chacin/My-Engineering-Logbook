@@ -21,6 +21,7 @@ public partial class Toolbar : Control
     public event Action DoneRequested;
     public event Action StickerImportRequested;
     public event Action ZoomRequested;
+    public event Action ReadRequested;
 
     private LogbookSession _s;
     private AppSettings _settings;
@@ -35,7 +36,7 @@ public partial class Toolbar : Control
     private WashiTape _tape;
     private HFlowContainer _row;
     private Control _done;
-    private Button _zoom, _git;
+    private Button _zoom, _git, _picture, _read;
     private float _width = 1400;        // toolbar width in page units (two pages)
 
     /// <summary>Soft highlighter colors (drawn see-through, so text stays readable).</summary>
@@ -73,6 +74,7 @@ public partial class Toolbar : Control
 
         // MAKE
         Button make = Chip(row, "MAKE", "chevron", iconRight: true);
+        make.SetMeta(Speaker.SayMeta, "Make a title, a subtitle or a list");
         Menu(make, m =>
         {
             m.AddOption("Title", () => _s.Text.MakeNext(BlockKind.Title), () => _s.Text.CaretParagraph.Kind == BlockKind.Title, PaperStyle.Abril, 28);
@@ -90,23 +92,24 @@ public partial class Toolbar : Control
         });
 
         // Size down / value / up
-        Chip(row, null, "size_down").Pressed += () => Style(s => s with { Size = Math.Max(10, s.Size - 2) });
-        _size = new Label { CustomMinimumSize = new Vector2(40, 56), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        Button smaller = Chip(row, null, "size_down");
+        smaller.TooltipText = "Smaller letters";
+        smaller.Pressed += () => Style(s => s with { Size = Math.Max(10, s.Size - 2) });
+        _size = new Label { MouseFilter = MouseFilterEnum.Stop, CustomMinimumSize = new Vector2(40, 56), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _size.AddThemeStyleboxOverride("normal", PaperStyle.Box(PaperStyle.Paper));
         _size.AddThemeFontOverride("font", PaperStyle.Jost);
         _size.AddThemeFontSizeOverride("font_size", 22);
         _size.AddThemeColorOverride("font_color", PaperStyle.Ink);
         row.AddChild(_size);
-        Chip(row, null, "size_up").Pressed += () => Style(s => s with { Size = Math.Min(64, s.Size + 2) });
+        Button bigger = Chip(row, null, "size_up");
+        bigger.TooltipText = "Bigger letters";
+        bigger.Pressed += () => Style(s => s with { Size = Math.Min(64, s.Size + 2) });
 
         Gap(row);
         _bold = Toggle(row, "B", () => Style(s => s with { Bold = !s.Bold }));
         _italic = Toggle(row, "I", () => Style(s => s with { Italic = !s.Italic }));
         _underline = Toggle(row, "U", () => Style(s => s with { Underline = !s.Underline }));
         _underline.AddChild(new ColorRect { Color = PaperStyle.Ink, Position = new Vector2(16, 42), Size = new Vector2(14, 2), MouseFilter = MouseFilterEnum.Ignore });
-        _bold.TooltipText = "Bold (Ctrl+B)";
-        _italic.TooltipText = "Italic (Ctrl+I)";
-        _underline.TooltipText = "Underline (Ctrl+U)";
         Gap(row);
 
         // Colors (color-wheel pickers)
@@ -121,6 +124,7 @@ public partial class Toolbar : Control
 
         // Align
         Button align = Chip(row, null, "align_left");
+        align.TooltipText = "Align the text";
         Menu(align, m =>
         {
             m.AddOption("Align left", () => _s.Text.SetAlign(TextAlign.Left), () => _s.Text.CaretParagraph.Align == TextAlign.Left);
@@ -130,11 +134,10 @@ public partial class Toolbar : Control
         Gap(row);
 
         Button pic = Chip(row, null, "picture");
-        pic.TooltipText = "Insert a picture";
+        _picture = pic;
         pic.Pressed += () => PictureRequested?.Invoke();
         ToolChip(row, Tool.Draw, "draw");
         Button eraser = ToolChip(row, Tool.Eraser, "eraser", toggles: false);
-        eraser.TooltipText = "Eraser";
         Menu(eraser, m =>
         {
             m.AddOption("Erase whole drawing", () => UseTool(Tool.Eraser, () => _s.Items.ErasePartial = false), () => _s.Items.Current == Tool.Eraser && !_s.Items.ErasePartial);
@@ -144,7 +147,6 @@ public partial class Toolbar : Control
         Gap(row);
 
         Button sticker = ToolChip(row, Tool.Sticker, "sticker", toggles: false);
-        sticker.TooltipText = "Stickers";
         Menu(sticker, m => { _stickerMenu = m; FillStickerMenu(); }, Tool.Sticker);
         Button line = ToolChip(row, Tool.Line, "line", toggles: false);
         Menu(line, m =>
@@ -162,12 +164,15 @@ public partial class Toolbar : Control
 
         _zoom = Chip(row, null, "zoom");
         _zoom.ToggleMode = true;
-        _zoom.TooltipText = "Zoom lens (or mouse wheel; right-drag to move)";
         _zoom.Pressed += () => ZoomRequested?.Invoke();
+        _read = Chip(row, null, "speaker");
+        _read.ToggleMode = true;
+        _read.Pressed += () => ReadRequested?.Invoke();
         Gap(row);
 
         Button git = Chip(row, null, "git", iconRight: false);
         _git = git;
+        git.TooltipText = "GitHub";
         Menu(git, BuildGitMenu);
 
         var done = new DoneSeal { Position = new Vector2(1370, -18) };
@@ -175,8 +180,54 @@ public partial class Toolbar : Control
         done.Pressed += () => DoneRequested?.Invoke();
         AddChild(done);
 
+        ShowKeys();
+        Prefs.Changed += ShowKeys;
         Refresh();
     }
+
+    // ---- Shortcuts --------------------------------------------------------------
+
+    /// <summary>The chips that have a shortcut, with their action and name.</summary>
+    private (string Id, Button Chip, string Name)[] Keyed => new[]
+    {
+        ("bold", _bold, "Bold"), ("italic", _italic, "Italic"), ("underline", _underline, "Underline"),
+        ("tool.picture", _picture, "Insert a picture"), ("tool.draw", _toolButtons[Tool.Draw], "Draw"),
+        ("tool.eraser", _toolButtons[Tool.Eraser], "Eraser"), ("tool.select", _toolButtons[Tool.Select], "Select"),
+        ("tool.stickers", _toolButtons[Tool.Sticker], "Stickers"), ("tool.line", _toolButtons[Tool.Line], "Line or arrow"),
+        ("tool.shapes", _toolButtons[Tool.Shape], "Shapes"), ("tool.lens", _zoom, "Zoom lens"), ("read", _read, "Read the page out loud"),
+    };
+
+    /// <summary>Writes the keys of today in the tooltips: "Bold (Ctrl+B)".</summary>
+    private void ShowKeys()
+    {
+        foreach (var (id, chip, name) in Keyed)
+            chip.TooltipText = Shortcuts.KeysOf(id).Count > 0 ? $"{name} ({Shortcuts.Label(id)})" : name;
+        if (_read.Visible == Prefs.Now.Access.Speaker) return;
+        _read.Visible = Prefs.Now.Access.Speaker;      // this chip is only there with the speaker on
+        FitTape();
+    }
+
+    /// <summary>A shortcut of one of the tools presses its chip; true if this was one.</summary>
+    public bool UseKey(InputEvent ev)
+    {
+        if (Shortcuts.Hit(ev, "tool.write"))
+        {
+            CloseMenus();
+            _s.Items.Current = Tool.Text;
+            _s.Items.Select(null);
+            Refresh();
+            return true;
+        }
+        foreach (var (id, chip, _) in Keyed)
+            if ((id == "read" || id.StartsWith("tool.")) && chip.Visible && Shortcuts.Hit(ev, id))
+            {
+                chip.EmitSignal(BaseButton.SignalName.Pressed);
+                return true;
+            }
+        return false;
+    }
+
+    public override void _ExitTree() => Prefs.Changed -= ShowKeys;
 
     /// <summary>
     /// Sticker menu: built-in stickers, your saved ones (with a small preview),
@@ -212,6 +263,8 @@ public partial class Toolbar : Control
         _italic.SetPressedNoSignal(t.Italic);
         _underline.SetPressedNoSignal(t.Underline);
         _size.Text = t.Size.ToString();
+        _size.SetMeta(Speaker.SayMeta, $"Letter size {t.Size}");
+        _font.SetMeta(Speaker.SayMeta, $"Font: {(t.Face == FontFace.Hand ? "handwriting" : t.Face == FontFace.Abril ? "title" : "Jost")}");
         _font.Text = t.Face == FontFace.Hand ? "Aa hand" : t.Face == FontFace.Abril ? "Aa title" : "Aa jost";
         _colorSwatch.Color = new Color(t.Color);
         _highlightSwatch.Color = t.Highlight == null ? new Color(0, 0, 0, 0) : new Color(t.Highlight);
@@ -237,6 +290,7 @@ public partial class Toolbar : Control
     /// changes, its letters are redrawn at the new size (see SharpText).</summary>
     public override void _Process(double delta)
     {
+        if (_read.Visible) _read.SetPressedNoSignal(Speaker.Now?.Reading == true);
         float now = SharpText.PixelsPerUnit(_row);
         if (Mathf.IsEqualApprox(now, _sharpFor)) return;
         _sharpFor = now;
@@ -451,6 +505,7 @@ public partial class Toolbar : Control
             none.Pressed += () => { apply(null); Refresh(); popup.Hide(); };
             box.AddChild(none);
         }
+        ColorWords.Help(popup, box, picker);
         popup.AddChild(box);
         AddChild(popup);
         popup.PopupHide += popup.QueueFree;

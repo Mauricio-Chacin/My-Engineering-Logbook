@@ -1,9 +1,8 @@
 # My Engineering Logbook (Godot project)
 
-Phase 2.5: the **Log** button now opens the logbook (see *The logbook* below).
-Earlier phases: the intro (top-down room, title, date, *press any
-key to start*), the camera move to the desk, and the three floating paper
-buttons. Built with **Godot 4.8 (.NET / C#)** and the **Compatibility**
+A logbook app that feels like a small room: a desk with your logbook, a
+bookshelf, a cork board, a mat to customize the cover, and a laptop with the
+settings. Built with **Godot 4.8 (.NET / C#)** and the **Compatibility**
 renderer, which is the lightest renderer and runs on older laptops.
 
 ![Intro](docs/shot_1_intro.png)
@@ -101,6 +100,7 @@ scripts/                   C# code (one class per file)
     Book/BookRig.cs        The 3D book: hinge, page quads, page-turn sheet
     UI/                    Washi-tape toolbar, accordion menus, DONE seal
     Export/                LaTeX writer, PDF compiler, GitHub commit, settings
+  Settings/                The Settings menu, shortcuts, speaker, letters (see *Settings* below)
   Loria/                   Loria: animation, text box, phone, tutorials (see *Loria* below)
 shaders/toon.gdshader      Two-tone cel shader with palette-tinted shadows
 assets/
@@ -229,7 +229,7 @@ to `recordings/`).
 - **The phone (top right):** click it in any menu and Loria offers the tutorial of that menu. It rings the first time you open a menu and falls asleep after 3 minutes without you.
 - **Tutorials:** the logbook, a finished logbook, Custom and its 4 tools, the bookshelf, the achievements board, and finishing a project. The rest of the screen gets dark and a yellow line goes around what Loria talks about. The box places itself where it covers that the least, also in split screen.
 - **Small talk:** a line after 15 minutes without touching anything, and a message under the phone after 3 minutes of writing, then every 6 to 10 minutes. You can keep typing under it.
-- **Settings:** not built yet; Loria says it is coming soon.
+- **Settings:** a tour of the three tabs (see *Settings* below). Loria can be switched off there.
 - **Library card:** the picture is Loria.
 
 Change things here:
@@ -245,3 +245,44 @@ Change things here:
 The drawings are the original sprites cut into parts (`assets/loria/loria_parts.png`, positions in `loria_rig.json`). Nothing is redrawn: the parts only move.
 
 Test run: `godot -- --bench --loria=visit --spare-folder` (or `log`, `custom`, `shelf`, `board`, `finish`, `extras`, `timers`...; the list is in `Dev/LoriaShots.cs`), with `--win=960x1000` for split screen and `SHOTS` set to an existing folder. It changes the logbooks, so use a spare user folder (on Linux: set `XDG_DATA_HOME`).
+
+## Settings (Phase 4.1)
+
+![Graphics](docs/settings/graphics.jpg)
+
+Click the Settings paper: the camera goes into the laptop, which is Loria's computer. Everything is saved right away in `user://preferences.json`, and each tab has a button that puts its page back to normal.
+
+- **Graphics:** window mode, resolution, 30 or 60 frames per second, smooth edges, V-Sync, rest in the background (10 frames per second while you use another app), the view outside the window, and a frame counter. After a change of window mode or resolution you have 10 seconds to keep it, or it goes back by itself. In full screen the resolution changes how sharp the 3D room is drawn; the text stays sharp.
+- **Shortcuts and Controls:** click a key and press the new one (keys, mouse buttons and the wheel). Up to 3 keys for each action. If a key is taken it asks whether to swap. A plain letter is refused in the logbook, because there it types. *Go back* always keeps at least one key.
+- **Accessibility:** Loria on or off, a speaker that says what is under the mouse, 3 color blind modes, smallest text, less movement, simple letters, high contrast and a big mouse pointer.
+
+![Reading a page out loud](docs/settings/read_out_loud.jpg)
+
+**Reading out loud** (with the speaker on): the logbook toolbar gets a speaker button that reads the open pages, a finished logbook gets a *Read out loud* button, and a zoomed achievement gets *Read it out loud* for its story. **Ctrl+R** does the same. It reads sentence by sentence, and stops when you press it again or leave the page.
+
+Good to know:
+
+- The speaker uses the voice of your computer, so it is free and works offline. Windows and macOS have one. On Linux install `speech-dispatcher` and `espeak-ng`. Without a voice the words are still written at the bottom of the window.
+- Smallest text and simple letters change the menus, never the pages of a logbook. A label with no space to grow stays smaller than the size you picked.
+- The color modes also work in the color wheels, so the color you pick is the one you see on the page, and the name of the color is written under the wheel. They don't reach the operating system's file windows.
+- With V-Sync on, a screen between 60 and 107 Hz sets the frame rate by itself. A second limit of 60 on top of it makes frames miss their turn (`Picture.SetSpeed`).
+
+Change things here (`scripts/Settings/`):
+
+| What | Where |
+|---|---|
+| Add or rename a shortcut, or its normal key | one line in `Groups` of `Shortcuts.cs`; it shows up in the menu by itself |
+| Use a shortcut in the code | `if (Shortcuts.Hit(ev, "undo")) ...` and `Shortcuts.Label("undo")` to show its key |
+| What is saved, and the normal values | `Prefs.cs` |
+| The rows of the Graphics and Accessibility tabs | `SettingsScreen.Pages.cs` |
+| The shortcuts tab and the keyboard picture | `SettingsScreen.Keys.cs`, `KeyboardPicture.cs` |
+| Window, resolution, frame rate | `Picture.cs` |
+| Colors for color blindness, high contrast | `shaders/comfort.gdshader` (one full-window pass, only there when it is on) and `Comfort.cs` |
+| Reading a page or a story | `Speaker.Read`, `LogbookSession.WordsOn`, `Achievement.Words` |
+| The color wheels: names and color mode | `ColorWords.cs` |
+| What the speaker says in the drawn menus | `Says.cs` (buttons are read from their text or tooltip) |
+| What Loria says on the computer | `Computer` and `ComputerTour` in `Loria/LoriaScript.cs` |
+
+A new menu that draws its own text should use `this.Write(...)` instead of `DrawString(...)`: same arguments, and the letters follow the settings.
+
+Test run: `godot -- --bench --settings=menu --spare-folder` (or `keys`, `access`, `use`, `write`, `looks`, `read`), with `--win` and `SHOTS` as above. It clicks through the real menu and prints *all good* or the problems. `--settings=speed` measures how much work each menu gives the processor. Use a spare user folder (on Linux: set `XDG_DATA_HOME`).

@@ -86,6 +86,8 @@ public partial class Bench : Node
         foreach (string arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--polish=")) { await new PolishShots(this).Run(main, arg[9..]); return; }
         foreach (string arg in OS.GetCmdlineUserArgs())
+            if (arg.StartsWith("--settings=")) { await new SettingsShots(this).Run((Main)main, arg[11..]); return; }
+        foreach (string arg in OS.GetCmdlineUserArgs())
             if (arg.StartsWith("--loria=")) { await new LoriaShots(this).Run((Main)main, arg[8..]); return; }
         main.GetNode("Menu/Log").EmitSignal("Pressed", "log");
         await ToSignal(GetTree().CreateTimer(3.0), SceneTreeTimer.SignalName.Timeout);

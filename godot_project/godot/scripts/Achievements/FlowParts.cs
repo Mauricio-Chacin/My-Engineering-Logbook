@@ -65,7 +65,7 @@ public partial class FlowButton : Control
         float cy = Size.Y / 2;
         bool iconFirst = Icon is Glyph.ArrowLeft or Glyph.TurnLeft or Glyph.TurnRight;
         float tx = iconFirst && iconRoom > 0 ? x0 + iconRoom + (textW > 0 ? 8 : 0) : x0;
-        if (textW > 0) DrawString(Font, new Vector2(tx, cy + FontSize * 0.36f), Text, HorizontalAlignment.Left, -1, FontSize, fg);
+        if (textW > 0) this.Write(Font, new Vector2(tx, cy + FontSize * 0.36f), Text, HorizontalAlignment.Left, -1, FontSize, fg);
         if (Icon == Glyph.None) return;
         float ix = iconFirst ? x0 + iconRoom / 2 : x0 + textW + 8 + iconRoom / 2;
         DrawGlyph(new Vector2(ix, cy), iconRoom * 0.42f, fg);
@@ -164,7 +164,7 @@ public partial class PinItButton : Control
         DrawColoredPolygon(head, AchArt.Gold);
         DrawPolyline(new[] { head[0], head[1], head[2], head[3], head[4], head[5], head[0] }, AchArt.Ink, 3, true);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
-        DrawString(AchArt.Hand, new Vector2(110, 74), "Pin It!", HorizontalAlignment.Center, 190, 46, AchArt.Snow);
+        this.Write(AchArt.Hand, new Vector2(110, 74), "Pin It!", HorizontalAlignment.Center, 190, 46, AchArt.Snow);
     }
 }
 
@@ -266,7 +266,7 @@ public partial class PhotoView : Control
                 DrawLine(m, m + d * 22, AchArt.Snow, 3.5f, true);
                 DrawPolyline(new[] { m + d * 22 + d.Orthogonal() * 7 - d * 8, m + d * 22, m + d * 22 - d.Orthogonal() * 7 - d * 8 }, AchArt.Snow, 3.5f, true);
             }
-            DrawString(AchArt.JostBold, m + new Vector2(-100, 68), "drag to move · wheel to zoom", HorizontalAlignment.Center, 200, 18, AchArt.Snow);
+            this.Write(AchArt.JostBold, m + new Vector2(-100, 68), "drag to move · wheel to zoom", HorizontalAlignment.Center, 200, 18, AchArt.Snow);
         }
     }
 

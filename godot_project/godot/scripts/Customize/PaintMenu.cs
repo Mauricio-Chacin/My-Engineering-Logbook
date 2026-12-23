@@ -72,7 +72,10 @@ public partial class PaintMenu : CustomMenu
         _picker = new ColorPicker { PickerShape = ColorPicker.PickerShapeType.HsvWheel, EditAlpha = false, Color = _custom };
         _picker.ColorChanged += c => { _custom = c; _color = c; _picked = -1; UpdateCursor(); };
         _pickerPopup = new PopupPanel();
-        _pickerPopup.AddChild(_picker);
+        var box = new VBoxContainer();
+        box.AddChild(_picker);
+        ColorWords.Help(_pickerPopup, box, _picker);
+        _pickerPopup.AddChild(box);
         AddChild(_pickerPopup);
     }
 
@@ -374,8 +377,8 @@ public partial class PaintMenu : CustomMenu
             Vector2 b = c.Position + new Vector2(18, 18) * s;
             if (on) DrawCircle(b, 10 * s, PaperStyle.Red);
             DrawArc(b, 10 * s, 0, Mathf.Tau, 20, PaperStyle.Ink, 1.5f * s, true);
-            DrawString(PaperStyle.Abril, b + new Vector2(-10, 5) * s, (i + 1).ToString(), HorizontalAlignment.Center, 20 * s, (int)(13 * s), on ? CustomizeUi.Chalk : PaperStyle.Ink);
-            DrawString(PaperStyle.Jost, c.Position + new Vector2(36, 23) * s, names[i], HorizontalAlignment.Left, -1, (int)(13 * s), PaperStyle.Ink);
+            this.Write(PaperStyle.Abril, b + new Vector2(-10, 5) * s, (i + 1).ToString(), HorizontalAlignment.Center, 20 * s, (int)(13 * s), on ? CustomizeUi.Chalk : PaperStyle.Ink);
+            this.Write(PaperStyle.Jost, c.Position + new Vector2(36, 23) * s, names[i], HorizontalAlignment.Left, -1, (int)(13 * s), PaperStyle.Ink);
         }
         // 1: three brush dots
         for (int i = 0; i < 3; i++)
@@ -388,7 +391,7 @@ public partial class PaintMenu : CustomMenu
         DrawBucket(TrayCard(1).Position + new Vector2(40, 60) * s, 0.75f * s, _color);
         Rect2 tg = WholeToggle;
         DrawStyleBox(PaperStyle.Box(_tool == PaintTool.Bucket ? PaperStyle.Paper : new Color("E5CDB4"), 1, 0), tg);
-        DrawString(PaperStyle.Jost, tg.Position + new Vector2(0, 19 * s), _bucketWhole ? "Whole cover  ⇄" : "One area  ⇄", HorizontalAlignment.Center, tg.Size.X, (int)(13 * s), PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, tg.Position + new Vector2(0, 19 * s), _bucketWhole ? "Whole cover  ⇄" : "One area  ⇄", HorizontalAlignment.Center, tg.Size.X, (int)(13 * s), PaperStyle.Ink);
         // 3: eraser icon
         DrawEraser(TrayCard(2).Position + new Vector2(110, 60) * s, s * 0.8f);
     }

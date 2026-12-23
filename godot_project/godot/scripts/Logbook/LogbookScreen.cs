@@ -1,6 +1,8 @@
 using System;
 using System.IO;
+using System.Linq;
 using Godot;
+using MyEngineeringLogbook.Logbook.Text;
 using MyEngineeringLogbook.Logbook.Book;
 using MyEngineeringLogbook.Logbook.Export;
 using MyEngineeringLogbook.Logbook.Model;
@@ -38,7 +40,8 @@ public partial class LogbookScreen : Node
     private Label _status, _hint;
     private Timer _blink, _autosave, _statusTimer;
     private int _left;                 // page number shown on the left
-    private bool _flipping, _selectingText, _pointerDown, _panning;
+    private bool _flipping, _selectingText, _pointerDown;
+    private string _panWith;           // the button or key held down to move the page
     private int _pointerPage;
 
     public LogbookSession Session => _session;
@@ -75,13 +78,16 @@ public partial class LogbookScreen : Node
         _toolbar.StickerImportRequested += AskForSticker;
         _toolbar.DoneRequested += AskToSeal;
         _toolbar.ZoomRequested += ToggleLens;
+        _toolbar.ReadRequested += ReadOutLoud;
         _toolbar.Resized += PlaceOverlay;              // wrapped onto more rows: re-place it
 
         _status = PaperLabel(24);
         _status.Visible = false;
         _hint = PaperLabel(18);
-        _hint.Text = "Ctrl+B / I / U: bold, italic, underline   ·   Ctrl+Z: undo   ·   wheel: zoom   ·   Esc: back to the desk";
         _hint.Modulate = new Color(1, 1, 1, 0.8f);
+        _readButton = Customize.CustomizeUi.Chip("Read out loud", ReadOutLoud);
+        _readButton.FocusMode = Control.FocusModeEnum.None;
+        _ui.AddChild(_readButton);
 
         _blink = AddTimer(0.53, false, () =>
         {
@@ -141,9 +147,7 @@ public partial class LogbookScreen : Node
             _state = State.Editing;
             _ui.Visible = true;
             _toolbar.Visible = !_readOnly;
-            _hint.Text = _readOnly
-                ? "Finished logbook: read only   ·   PageUp / PageDown or the folded corners: turn pages   ·   Esc: back to the desk"
-                : "Ctrl+B / I / U: bold, italic, underline   ·   Ctrl+Z: undo   ·   wheel: zoom   ·   Esc: back to the desk";
+            _hint.Text = HintText();
             PlaceOverlay();
             _toolbar.Modulate = Colors.Transparent;
             CreateTween().TweenProperty(_toolbar, "modulate", Colors.White, 0.35f);
@@ -151,11 +155,24 @@ public partial class LogbookScreen : Node
         }));
     }
 
+    /// <summary>The line at the bottom, with the keys as they are now (actions without a key are left out).</summary>
+    private string HintText()
+    {
+        string pages = Shortcuts.KeysOf("page.prev").Count > 0 && Shortcuts.KeysOf("page.next").Count > 0
+            ? $"{Shortcuts.Label("page.prev")} / {Shortcuts.Label("page.next")} or the folded corners: turn pages" : "the folded corners: turn pages";
+        string[] parts = _readOnly
+            ? new[] { "Finished logbook: read only", pages, Shortcuts.Hint("back", "back to the desk") }
+            : new[] { Shortcuts.Hint("bold", "bold"), Shortcuts.Hint("italic", "italic"), Shortcuts.Hint("underline", "underline"),
+                      Shortcuts.Hint("undo", "undo"), Shortcuts.Hint("zoom.in", "zoom"), Shortcuts.Hint("back", "back to the desk") };
+        return string.Join("   ·   ", parts.Where(p => p != ""));
+    }
+
     public void Close()
     {
         if (_state != State.Editing) return;
         _state = State.Moving;
         _toolbar.CloseMenus();
+        _panWith = null;
         ResetZoom();
         _cameraReadPose = _camera.GlobalTransform;     // the move back starts from here
         _ui.Visible = false;
@@ -225,27 +242,27 @@ public partial class LogbookScreen : Node
     {
         if (_state != State.Editing) return;
 
-        // Zoom lens: mouse wheel zooms at the mouse; right-drag moves the view.
-        if (e is InputEventMouseButton { Pressed: true, ShiftPressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } sw && _view.Wide)
+        // Zoom lens: the wheel zooms at the mouse; hold the right button to move the
+        // view. Wide pages also slide with Shift + wheel (or a sideways wheel).
+        bool left = Shortcuts.Hit(e, "slide.left", true), right = Shortcuts.Hit(e, "slide.right", true);
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelLeft }) left = true;
+        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelRight }) right = true;
+        if (_view.Wide && (left || right))
         {
-            Pan(new Vector2(sw.ButtonIndex == MouseButton.WheelUp ? 60 : -60, 0));
+            Pan(new Vector2(left ? 60 : -60, 0));
             GetViewport().SetInputAsHandled();
             return;
         }
-        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelUp or MouseButton.WheelDown } wheel)
+        bool zoomIn = Shortcuts.Hit(e, "zoom.in", true) || left, zoomOut = Shortcuts.Hit(e, "zoom.out", true) || right;
+        if (zoomIn || zoomOut)
         {
-            ZoomAt(wheel.Position, _view.Zoom * (wheel.ButtonIndex == MouseButton.WheelUp ? 1.2f : 1 / 1.2f));
+            ZoomAt(e is InputEventMouse at ? at.Position : GetViewport().GetMousePosition(), _view.Zoom * (zoomIn ? 1.2f : 1 / 1.2f));
             GetViewport().SetInputAsHandled();
             return;
         }
-        // Wide pages: Shift + wheel (or a sideways wheel) also pans left / right.
-        if (e is InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.WheelLeft or MouseButton.WheelRight } side)
-        {
-            Pan(new Vector2(side.ButtonIndex == MouseButton.WheelLeft ? 60 : -60, 0));
-            return;
-        }
-        if (e is InputEventMouseButton { ButtonIndex: MouseButton.Right or MouseButton.Middle } rb) { _panning = rb.Pressed; return; }
-        if (e is InputEventMouseMotion pan && _panning) { Pan(pan.Relative); return; }
+        if (Shortcuts.Hit(e, "pan")) { _panWith = Shortcuts.Bare(Shortcuts.NameOf(e)); GetViewport().SetInputAsHandled(); return; }
+        if (_panWith != null && !e.IsPressed() && Shortcuts.NameOf(e) is { } let && Shortcuts.Bare(let) == _panWith) { _panWith = null; return; }
+        if (e is InputEventMouseMotion pan && _panWith != null) { Pan(pan.Relative); return; }
 
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
         {
@@ -266,9 +283,9 @@ public partial class LogbookScreen : Node
                 else _session.Items.PointerMove(page, p);
             }
         }
-        else if (e is InputEventKey { Pressed: true } k)
+        else if (e.IsPressed())
         {
-            HandleKey(k);
+            HandleKey(e);
             GetViewport().SetInputAsHandled();
         }
     }
@@ -328,60 +345,19 @@ public partial class LogbookScreen : Node
         _pointerDown = _selectingText = false;
     }
 
-    private void HandleKey(InputEventKey k)
+    private void HandleKey(InputEvent e)
     {
-        bool shift = k.ShiftPressed, ctrl = k.CtrlPressed || k.MetaPressed;
-        var ed = _session.Text;
-
-        if (k.Keycode == Key.Escape)
+        if (Shortcuts.Hit(e, "back"))
         {
             if (_toolbar.AnyMenuOpen()) _toolbar.CloseMenus();
             else Close();
             return;
         }
-        if (k.Keycode == Key.Pageup) { StepPage(false); return; }
-        if (k.Keycode == Key.Pagedown) { StepPage(true); return; }
+        if (Shortcuts.Hit(e, "page.prev", true)) { StepPage(false); return; }
+        if (Shortcuts.Hit(e, "page.next", true)) { StepPage(true); return; }
+        if (Prefs.Now.Access.Speaker && Shortcuts.Hit(e, "read")) { ReadOutLoud(); return; }
         if (_session.Current.Sealed || _readOnly) return;
-
-        // Undo: Ctrl+Z. Redo: Ctrl+Y or Ctrl+Shift+Z. Works with every tool.
-        if (ctrl && (k.Keycode == Key.Y || (k.Keycode == Key.Z && shift))) { _session.Redo(); FollowCaret(); return; }
-        if (ctrl && k.Keycode == Key.Z) { _session.Undo(); FollowCaret(); return; }
-
-        if (_session.Items.Current == Tool.Select && k.Keycode is Key.Delete or Key.Backspace)
-        {
-            _session.Items.DeleteSelected();
-            return;
-        }
-        // Bold / italic / underline shortcuts work from any tool (they switch to writing).
-        if (ctrl && k.Keycode is Key.B or Key.I or Key.U)
-        {
-            _session.Items.Current = Tool.Text;
-            if (k.Keycode == Key.B) ed.ApplyStyle(s => s with { Bold = !s.Bold });
-            if (k.Keycode == Key.I) ed.ApplyStyle(s => s with { Italic = !s.Italic });
-            if (k.Keycode == Key.U) ed.ApplyStyle(s => s with { Underline = !s.Underline });
-            _toolbar.Refresh();
-            return;
-        }
-        if (_session.Items.Current != Tool.Text) return;
-
-        switch (k.Keycode)
-        {
-            case Key.Left: ed.MoveLeft(shift); break;
-            case Key.Right: ed.MoveRight(shift); break;
-            case Key.Up: ed.MoveVertical(-1, shift); break;
-            case Key.Down: ed.MoveVertical(1, shift); break;
-            case Key.Home: ed.MoveLineEdge(false, shift); break;
-            case Key.End: ed.MoveLineEdge(true, shift); break;
-            case Key.Backspace: ed.Backspace(); break;
-            case Key.Delete: ed.DeleteForward(); break;
-            case Key.Enter or Key.KpEnter: ed.NewParagraph(); break;
-            case Key.A when ctrl: ed.SelectAll(); break;
-            default:
-                if (!ctrl && k.Unicode >= 32)
-                    ed.Insert(char.ConvertFromUtf32((int)k.Unicode));
-                break;
-        }
-        FollowCaret();
+        if (WritingKeys.Use(_session, _toolbar, e) != WritingKeys.Did.Nothing && _session.Items.Current == Tool.Text) FollowCaret();
     }
 
     /// <summary>Where the caret is on screen (for <see cref="CaretOverlay"/>): hidden while

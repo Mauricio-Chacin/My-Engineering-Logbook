@@ -172,15 +172,7 @@ public partial class StickerMenu : CustomMenu
             if (mb.Pressed) Press(mb.Position);
             else Release(mb.Position);
         }
-        else if (ev is InputEventMouseButton { Pressed: true } wheel
-                 && wheel.ButtonIndex is MouseButton.WheelUp or MouseButton.WheelDown)
-        {
-            // mouse wheel over a placed sticker: bigger / smaller
-            CoverSticker under = StickerAt(wheel.Position);
-            if (under == null) return;
-            _selected = under;
-            Resize(wheel.ButtonIndex == MouseButton.WheelUp ? StepCm : -StepCm);
-        }
+        else if (Hub.UseKey(ev)) AcceptEvent();
         else if (ev is InputEventMouseMotion mm && _moving != null)
         {
             if (mm.Position.DistanceTo(_pressAt) > 4) _moved = true;
@@ -189,6 +181,18 @@ public partial class StickerMenu : CustomMenu
             _moving.V = uv.Y;
             Hub.RefreshBook();
         }
+    }
+
+    /// <summary>The wheel (or a key) over a placed sticker: bigger / smaller.</summary>
+    public override bool UseKey(InputEvent ev)
+    {
+        bool bigger = Shortcuts.Hit(ev, "sticker.bigger", true);
+        if (!bigger && !Shortcuts.Hit(ev, "sticker.smaller", true)) return false;
+        CoverSticker under = StickerAt(ev is InputEventMouse m ? m.Position : GetLocalMousePosition());
+        if (under == null) return false;
+        _selected = under;
+        Resize(bigger ? StepCm : -StepCm);
+        return true;
     }
 
     private void Press(Vector2 p)
@@ -345,7 +349,7 @@ public partial class StickerMenu : CustomMenu
             tb.SetCornerRadiusAll((int)(6 * s));
             DrawStyleBox(tb, t);
             DrawSetTransform(t.GetCenter(), Mathf.Pi / 2, Vector2.One);
-            DrawString(PaperStyle.Jost, new Vector2(-40 * s, 5 * s), Stickers.Tabs[i], HorizontalAlignment.Center, 80 * s, (int)(13 * s), CustomizeUi.Chalk);
+            this.Write(PaperStyle.Jost, new Vector2(-40 * s, 5 * s), Stickers.Tabs[i], HorizontalAlignment.Center, 80 * s, (int)(13 * s), CustomizeUi.Chalk);
             DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
         var bg = PaperStyle.Box(PaperStyle.Coral, 3, 6);
@@ -358,8 +362,8 @@ public partial class StickerMenu : CustomMenu
             Vector2 c = pk.Position + new Vector2(24 * s + i * 34 * s, 0);
             DrawRect(new Rect2(c + new Vector2(-5, -16) * s, new Vector2(10, 30) * s), new Color("897D92"), false, 3 * s);
         }
-        DrawString(PaperStyle.Abril, pk.Position + new Vector2(22, 66) * s, "STICKERS", HorizontalAlignment.Left, -1, (int)(34 * s), CustomizeUi.Chalk);
-        DrawString(PaperStyle.Jost, new Vector2(pk.End.X - 120 * s, pk.Position.Y + 62 * s), Stickers.Tabs[_tab], HorizontalAlignment.Right, 100 * s, (int)(14 * s), CustomizeUi.Chalk);
+        this.Write(PaperStyle.Abril, pk.Position + new Vector2(22, 66) * s, "STICKERS", HorizontalAlignment.Left, -1, (int)(34 * s), CustomizeUi.Chalk);
+        this.Write(PaperStyle.Jost, new Vector2(pk.End.X - 120 * s, pk.Position.Y + 62 * s), Stickers.Tabs[_tab], HorizontalAlignment.Right, 100 * s, (int)(14 * s), CustomizeUi.Chalk);
 
         // white page with a dashed border
         Rect2 page = PageArea.Grow(6 * s);
@@ -376,18 +380,18 @@ public partial class StickerMenu : CustomMenu
             {
                 Color dash = new(0.45f, 0.4f, 0.35f);
                 DrawRect(pic, dash, false, 1.5f * s);
-                DrawString(PaperStyle.Jost, pic.GetCenter() + new Vector2(-pic.Size.X / 2, -2 * s), "+", HorizontalAlignment.Center, pic.Size.X, (int)(30 * s), dash);
-                DrawString(PaperStyle.Jost, new Vector2(pic.Position.X, pic.End.Y - 6 * s), "UPLOAD", HorizontalAlignment.Center, pic.Size.X, (int)(11 * s), dash);
+                this.Write(PaperStyle.Jost, pic.GetCenter() + new Vector2(-pic.Size.X / 2, -2 * s), "+", HorizontalAlignment.Center, pic.Size.X, (int)(30 * s), dash);
+                this.Write(PaperStyle.Jost, new Vector2(pic.Position.X, pic.End.Y - 6 * s), "UPLOAD", HorizontalAlignment.Center, pic.Size.X, (int)(11 * s), dash);
                 continue;
             }
             if (Stickers.Texture(items[idx]) is { } tex) DrawTextureRect(tex, pic, false);
             if (items[idx] == Stickers.TagId)
-                DrawString(GD.Load<FontFile>("res://assets/fonts/Pacifico-Regular.ttf"), pic.Position + new Vector2(pic.Size.X * 0.3f, pic.Size.Y * 0.56f), "Write...", HorizontalAlignment.Left, -1, (int)(12 * s), new Color(0.4f, 0.3f, 0.25f));
+                this.Write(GD.Load<FontFile>("res://assets/fonts/Pacifico-Regular.ttf"), pic.Position + new Vector2(pic.Size.X * 0.3f, pic.Size.Y * 0.56f), "Write...", HorizontalAlignment.Left, -1, (int)(12 * s), new Color(0.4f, 0.3f, 0.25f));
         }
         if (items.Count == 1 && _tab == 0)
-            DrawString(PaperStyle.Jost, PageArea.Position + new Vector2(0, PageArea.Size.Y * 0.62f), "Your uploaded stickers live here", HorizontalAlignment.Center, PageArea.Size.X, (int)(13 * s), new Color(0.45f, 0.4f, 0.35f));
+            this.Write(PaperStyle.Jost, PageArea.Position + new Vector2(0, PageArea.Size.Y * 0.62f), "Your uploaded stickers live here", HorizontalAlignment.Center, PageArea.Size.X, (int)(13 * s), new Color(0.45f, 0.4f, 0.35f));
         var serif = new FontVariation { BaseFont = GD.Load<FontFile>("res://assets/fonts/Fraunces-Variable.ttf"), VariationTransform = new Transform2D(1, 0, 0.22f, 1, 0, 0) };
-        DrawString(serif, new Vector2(pk.Position.X, pk.End.Y - 36 * s), $"Page {_page + 1} / {Pages}", HorizontalAlignment.Center, pk.Size.X, (int)(22 * s), CustomizeUi.Chalk);
+        this.Write(serif, new Vector2(pk.Position.X, pk.End.Y - 36 * s), $"Page {_page + 1} / {Pages}", HorizontalAlignment.Center, pk.Size.X, (int)(22 * s), CustomizeUi.Chalk);
     }
 
     /// <summary>"STICKER SIZE" caption and value between the − / + buttons, and a
@@ -395,11 +399,11 @@ public partial class StickerMenu : CustomMenu
     private void DrawSizeControl(float s)
     {
         Vector2 c = M(0.85f, 0.62f) + Shift(_sideDrawer);
-        DrawString(PaperStyle.Jost, c + new Vector2(-92, -12) * s, "STICKER SIZE", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
+        this.Write(PaperStyle.Jost, c + new Vector2(-92, -12) * s, "STICKER SIZE", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
         string value = _selected != null ? $"{_selected.SizeCm:0.0} cm" : "pick one";
-        DrawString(PaperStyle.Jost, c + new Vector2(-50, 26) * s, value, HorizontalAlignment.Center, 100 * s, (int)(15 * s), CustomizeUi.Chalk);
+        this.Write(PaperStyle.Jost, c + new Vector2(-50, 26) * s, value, HorizontalAlignment.Center, 100 * s, (int)(15 * s), CustomizeUi.Chalk);
         var hand = GD.Load<FontFile>("res://assets/fonts/Pacifico-Regular.ttf");
-        DrawString(hand, c + new Vector2(-92, 66) * s, "or mouse wheel on a sticker", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
+        this.Write(hand, c + new Vector2(-92, 66) * s, "or mouse wheel on a sticker", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
         if (_selected == null || _moving != null) return;
         Vector2 center = Hub.CoverToScreen(new Vector2(_selected.U, _selected.V));
         float r = Hub.CoverToScreen(new Vector2(_selected.U + _selected.SizeCm * 0.55f / Look.WidthCm, _selected.V)).X - center.X;
