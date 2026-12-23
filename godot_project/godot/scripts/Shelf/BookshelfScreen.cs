@@ -30,6 +30,8 @@ public partial class BookshelfScreen : Node
     public event Action<string> Created;
     /// <summary>A logbook was locked with its padlock DONE button: write its story and pin it.</summary>
     public event Action<ShelfBook> FinishRequested;
+    /// <summary>A logbook was deleted (true = it was the one on the desk).</summary>
+    public event Action<bool> Deleted;
 
     public bool IsOpen { get; private set; }
     public ShelfOverlay Overlay => _overlay;
@@ -259,6 +261,7 @@ public partial class BookshelfScreen : Node
     {
         if (!IsOpen) return;
         IsOpen = false;
+        _camMove?.Kill();               // Esc while the camera still glides in: stop it here
         _layer.Visible = false;
         _overlay.Reset();
         foreach (Spine s in Spines) { s.Out = 0; Place(s); }
@@ -354,6 +357,18 @@ public partial class BookshelfScreen : Node
         _overlay.Reset();
         foreach (Spine s in Spines) { s.Out = 0; Place(s); }
         FinishRequested?.Invoke(b);
+    }
+
+    /// <summary>Trash can confirmed: the logbook leaves the shelf for good.</summary>
+    public void Delete(ShelfBook b)
+    {
+        bool wasOnDesk = b.Id == Lib.CurrentId;
+        try { Lib.Delete(b); }
+        catch (Exception e) { GD.PushError($"Could not delete logbook {b.Id}: {e.Message}"); return; }
+        Rebuild();
+        _camera.GlobalTransform = RowPose(_row);        // the last row may be gone
+        _overlay.Card.Refresh();
+        Deleted?.Invoke(wasOnDesk);
     }
 
     public void ToggleFavorite(ShelfBook b)

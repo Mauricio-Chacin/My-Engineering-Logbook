@@ -40,7 +40,8 @@ public partial class DoneSeal : Control
         DrawColoredPolygon(Array.ConvertAll(pts, p => p + new Vector2(4, 5)), new Color(0, 0, 0, 0.3f));
         DrawColoredPolygon(pts, _hover ? PaperStyle.Coral : PaperStyle.Red);
         DrawArc(c, 46, 0, Mathf.Tau, 48, new Color(1, 0.95f, 0.88f, 0.8f), 2.5f, true);
-        Vector2 s = PaperStyle.Abril.GetStringSize("DONE", HorizontalAlignment.Left, -1, 34);
-        DrawString(PaperStyle.Abril, c + new Vector2(-s.X / 2, 12), "DONE", HorizontalAlignment.Left, -1, 34, new Color("F5EAD4"));
+        Font abril = SharpText.For(PaperStyle.Abril, SharpText.PixelsPerUnit(this));
+        Vector2 s = abril.GetStringSize("DONE", HorizontalAlignment.Left, -1, 34);
+        DrawString(abril, c + new Vector2(-s.X / 2, 12), "DONE", HorizontalAlignment.Left, -1, 34, new Color("F5EAD4"));
     }
 }

@@ -518,16 +518,14 @@ public partial class LogbookScreen : Node
     private void PlayStamp(Entry entry)
     {
         int page = entry.LastPage;
-        bool visible = page == _left || page == _left + 1;
-        Vector2 center = Viewport / 2, target = center;
-        float endRadius = 60;
-        if (visible)
-        {
-            Vector3 w = _rig.PageToWorld(page == _left, PageCanvas.StampCenter);
-            Vector3 w2 = _rig.PageToWorld(page == _left, PageCanvas.StampCenter + new Vector2(PageCanvas.StampRadius, 0));
-            target = _camera.UnprojectPosition(w);
-            endRadius = target.DistanceTo(_camera.UnprojectPosition(w2));
-        }
+        ResetZoom();
+        if (page != _left && page != _left + 1) ShowSpread(SpreadFor(page));   // the user was on another page
+        if (_view.Single) ShowSide(page == _left ? -1 : 1, animate: false);     // one page: the one with the stamp
+        Vector2 center = Viewport / 2;
+        Vector3 w = _rig.PageToWorld(page == _left, PageCanvas.StampCenter);
+        Vector3 w2 = _rig.PageToWorld(page == _left, PageCanvas.StampCenter + new Vector2(PageCanvas.StampRadius, 0));
+        Vector2 target = _camera.UnprojectPosition(w);
+        float endRadius = target.DistanceTo(_camera.UnprojectPosition(w2));
         PageCanvas.HideStampOf = entry.Id;
         _rig.InvalidatePages();
         DoneStampFx.Play(_ui, _camera, center, target, endRadius, entry.Id, entry.Created, () =>

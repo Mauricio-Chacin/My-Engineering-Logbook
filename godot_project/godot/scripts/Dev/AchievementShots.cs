@@ -204,7 +204,7 @@ public class AchievementShots
         NotebookStore.SaveTo(nb, Path.Combine(Library.FolderOf(id), "notebook.json"));
     }
 
-    private static void Seed()
+    public static void Seed()
     {
         var lib = Library.Instance;
         int year = DateTime.Now.Year;

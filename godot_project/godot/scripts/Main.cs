@@ -3,6 +3,7 @@ using System;
 using MyEngineeringLogbook.Customize;
 using MyEngineeringLogbook.Logbook;
 using MyEngineeringLogbook.Logbook.Book;
+using MyEngineeringLogbook.Room;
 using MyEngineeringLogbook.Shelf;
 using MyEngineeringLogbook.Achievements;
 using MyEngineeringLogbook.Logbook.Model;
@@ -130,6 +131,7 @@ public partial class Main : Node3D
 		_shelf.Chosen += OnBookChosen;
 		_shelf.Created += OnBookCreated;
 		_shelf.FinishRequested += OnFinishRequested;
+		_shelf.Deleted += OnBookDeleted;
 		// The achievements board (cork board, left wall) and the finish-a-logbook flow.
 		_board = new BoardScreen { Name = "Board" };
 		AddChild(_board);
@@ -138,10 +140,12 @@ public partial class Main : Node3D
 		_board.ReadRequested += OnReadFromBoard;
 		_pin = new PinFlow { Name = "PinFlow" };
 		AddChild(_pin);
-		_pin.Setup(_camera, GetNode<Node3D>("Room/Desk"), _deskView);
+		_pin.Setup(_camera, GetNode<Node3D>("Room/Desk"), DeskPose);
 		_pin.Closed += () => { ShowDeskProps(true); RefreshDesk(); ArriveAt(Spot.Desk); };
 		_pin.Pinned += OnPinned;
 		AddDaylight();
+		AddChild(new WindowView(GetNode<MeshInstance3D>("Room/Window/View")));   // morning, noon, afternoon, night
+		GetViewport().SizeChanged += OnWindowResized;
 
 		var hintLayer = new CanvasLayer { Layer = 1 };
 		AddChild(hintLayer);
@@ -150,6 +154,7 @@ public partial class Main : Node3D
 		_hints.TurnRight += () => { if (_state == State.Facing) Turn(1); };
 		_hints.TurnLeft += () => { if (_state == State.Facing) Turn(-1); };
 		RefreshDesk();
+		AddLoria();      // the guide: phone, tutorials, first visit (scripts/Loria)
 
 		if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--bench") >= 0)
 			AddChild(new Dev.Bench());        // developer frame-time benchmark (see scripts/Dev)
@@ -235,18 +240,18 @@ public partial class Main : Node3D
 		// TweenMethod calls the method every frame with t going from 0 to 1.
 		float half = CameraMoveSeconds * 0.5f;
 		Tween move = CreateTween();
-		move.TweenMethod(Callable.From<float>(t => MoveCamera(_topDown, _aboveChair, t, 35f, 50f)), 0f, 1f, half)
+		move.TweenMethod(Callable.From<float>(t => MoveCamera(_topDown.GlobalTransform, _aboveChair.GlobalTransform, t, 35f, DeskFov)), 0f, 1f, half)
 			.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.In);
-		move.TweenMethod(Callable.From<float>(t => MoveCamera(_aboveChair, _deskView, t, 50f, 50f)), 0f, 1f, half)
+		move.TweenMethod(Callable.From<float>(t => MoveCamera(_aboveChair.GlobalTransform, DeskPose(), t, DeskFov, DeskFov)), 0f, 1f, half)
 			.SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.Out);
 		move.TweenCallback(Callable.From(OnArrivedAtDesk));
 	}
 
 	/// <summary>Puts the camera at fraction t (0..1) of the way between two poses.</summary>
-	private void MoveCamera(Marker3D from, Marker3D to, float t, float fovFrom, float fovTo)
+	private void MoveCamera(Transform3D from, Transform3D to, float t, float fovFrom, float fovTo)
 	{
 		// InterpolateWith blends position AND rotation smoothly.
-		_camera.GlobalTransform = from.GlobalTransform.InterpolateWith(to.GlobalTransform, t);
+		_camera.GlobalTransform = from.InterpolateWith(to, t);
 		_camera.Fov = Mathf.Lerp(fovFrom, fovTo, t);
 	}
 
@@ -272,8 +277,36 @@ public partial class Main : Node3D
 				Vector3 board = GetNode<Node3D>("Room/Corkboard").GlobalPosition + new Vector3(0, -0.04f, 0);
 				return (new Transform3D(Basis.Identity, side).LookingAt(board, Vector3.Up), 50f);
 			default:
-				return (_deskView.GlobalTransform, 50f);
+				return (DeskPose(), DeskFov);
 		}
+	}
+
+	private const float DeskFov = 50f;
+
+	/// <summary>The seat at the desk. In a narrow window (split screen) the chair
+	/// rolls back just enough for all three paper buttons to be on screen.</summary>
+	private Transform3D DeskPose()
+	{
+		const float halfButton = 0.13f, margin = 0.93f;	   // half a button in meters; part of the window to use
+		Transform3D seat = _deskView.GlobalTransform, toSeat = seat.AffineInverse();
+		Vector2 view = GetViewport().GetVisibleRect().Size;
+		float tan = Mathf.Tan(Mathf.DegToRad(DeskFov / 2)) * view.X / Mathf.Max(1f, view.Y) * margin;
+		float back = 0;
+		foreach (PaperButton b in _buttons)
+		{
+			Vector3 p = toSeat * b.GlobalPosition;			// seen from the seat: x to the right, -z forward
+			back = Mathf.Max(back, (Mathf.Abs(p.X) + halfButton) / tan + p.Z);
+		}
+		return seat.TranslatedLocal(new Vector3(0, 0, back));
+	}
+
+	/// <summary>The window changed size: re-frame what the chair is facing.</summary>
+	private void OnWindowResized()
+	{
+		if (_state != State.Facing) return;
+		var (pose, fov) = PoseOf(_spot);
+		_camera.GlobalTransform = pose;
+		_camera.Fov = fov;
 	}
 
 	/// <summary>The paper button(s) of a spot.</summary>
@@ -305,7 +338,7 @@ public partial class Main : Node3D
 
 	/// <summary>Turns the chair to a spot (then: what to do on arrival; default:
 	/// show that spot's paper button and the A / D hints).</summary>
-	private void TurnTo(Spot to, Action then = null)
+	public void TurnTo(Spot to, Action then = null)
 	{
 		foreach (Spot sp in Enum.GetValues<Spot>())
 			foreach (PaperButton b in ButtonsOf(sp))
@@ -327,6 +360,7 @@ public partial class Main : Node3D
 	{
 		_state = State.Facing;
 		_spot = spot;
+		OnWindowResized();	  // the window may have changed size while a menu was open
 		if (spot == Spot.Desk) RefreshDesk();
 		PaperButton[] bs = ButtonsOf(spot);
 		for (int i = 0; i < bs.Length; i++)
@@ -397,6 +431,14 @@ public partial class Main : Node3D
 		TurnTo(Spot.Desk);
 	}
 
+	/// <summary>A logbook was deleted on the shelf: its pin leaves the board and,
+	/// if it was the one on the desk, the desk takes the newest logbook left.</summary>
+	private void OnBookDeleted(bool wasOnDesk)
+	{
+		_board.Refresh();
+		if (wasOnDesk) LoadCurrentLogbook();
+	}
+
 	/// <summary>A new tag was confirmed: design the new logbook in Customize,
 	/// then it goes onto the shelf (OnCustomClosed).</summary>
 	private void OnBookCreated(string id)
@@ -458,7 +500,7 @@ public partial class Main : Node3D
 			_custom.Open();
 		}
 		else
-			GD.Print($"Menu not built yet: {id}");   // Settings comes later
+			GD.Print($"Menu not built yet: {id}");   // Settings comes later: Loria says so (Main.Loria.cs)
 	}
 
 	private void OpenLog()

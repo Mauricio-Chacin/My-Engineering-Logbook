@@ -42,7 +42,7 @@ public partial class PinFlow : Node
 
     private Camera3D _camera;
     private Node3D _desk;
-    private Marker3D _deskView;
+    private Func<Transform3D> _deskPose;
     private CanvasLayer _layer;
     private Stage _stage;
     private Control _paperGroup;
@@ -75,11 +75,11 @@ public partial class PinFlow : Node
 
     private static string Folder(ShelfBook b) => Library.FolderOf(b.Id);
 
-    public void Setup(Camera3D camera, Node3D desk, Marker3D deskView)
+    public void Setup(Camera3D camera, Node3D desk, Func<Transform3D> deskPose)
     {
         _camera = camera;
         _desk = desk;
-        _deskView = deskView;
+        _deskPose = deskPose;
         _layer = new CanvasLayer { Layer = 3, Visible = false };
         AddChild(_layer);
         _stage = new Stage(this);
@@ -197,7 +197,7 @@ public partial class PinFlow : Node
             _session = null;
         }));
         if (!toDesk) { fade.TweenCallback(Callable.From(then)); return; }
-        Transform3D from = _camera.GlobalTransform, to = _deskView.GlobalTransform;
+        Transform3D from = _camera.GlobalTransform, to = _deskPose();
         fade.TweenMethod(Callable.From<float>(k => _camera.GlobalTransform = from.InterpolateWith(to, k)), 0f, 1f, 0.9f)
             .SetTrans(Tween.TransitionType.Sine).SetEase(Tween.EaseType.InOut);
         fade.TweenCallback(Callable.From(then));
@@ -693,7 +693,7 @@ public partial class PinFlow : Node
 
         private void DrawStepTag(int n)
         {
-            float x = 1440, y = 40;
+            float x = 1316, y = 40;               // left of Loria's phone
             DrawSetTransformMatrix(new Transform2D(Mathf.DegToRad(1.5f), new Vector2(x + 210, y + 37)) * new Transform2D(0, new Vector2(-x - 210, -y - 37)));
             AchArt.Card(this, new Rect2(x, y, 420, 74), AchArt.Snow, 10, 3, new Vector2(6, 8), 0.3f);
             string[] names = { "Write", "Photo", "Pin It!" };

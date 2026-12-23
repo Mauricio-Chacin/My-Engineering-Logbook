@@ -201,6 +201,7 @@ public partial class Toolbar : Control
             }
         }
         _stickerMenu.AddOption("+  Add sticker from a file...", () => StickerImportRequested?.Invoke());
+        _sharpFor = 0;                                 // new strips: make their text sharp too
     }
 
     /// <summary>Updates toggles and labels from the current style and tool.</summary>
@@ -226,6 +227,21 @@ public partial class Toolbar : Control
         _zoom.Visible = false;
         _git.Visible = false;
         FitTape();
+    }
+
+    // ---- Sharp text ------------------------------------------------------------
+
+    private float _sharpFor;            // the size on screen the letters were last drawn for
+
+    /// <summary>The toolbar is stretched to the size of the book: when that size
+    /// changes, its letters are redrawn at the new size (see SharpText).</summary>
+    public override void _Process(double delta)
+    {
+        float now = SharpText.PixelsPerUnit(_row);
+        if (Mathf.IsEqualApprox(now, _sharpFor)) return;
+        _sharpFor = now;
+        SharpText.Apply(this);
+        _done.QueueRedraw();
     }
 
     public void CloseMenus()

@@ -7,7 +7,7 @@ namespace MyEngineeringLogbook.Shelf;
 
 /// <summary>
 /// The menu at the bottom of the bookshelf, styled like a library ID card:
-///   - photo, member name and how many logbooks are on the shelf;
+///   - photo (Loria), member name and how many logbooks are on the shelf;
 ///   - search bar (filters the shelf as you type);
 ///   - sort: NEW TO OLD, OLD TO NEW, FAVORITES;
 ///   - collections dropdown (show only one collection);
@@ -68,6 +68,7 @@ public partial class LibraryCard : Control
             _sort[i].Size = new Vector2(130, 40);
             AddChild(_sort[i]);
         }
+        AddPhoto();
         _collections = new CollectionDropdown { OpensUp = true, Position = new Vector2(756, 192), Size = new Vector2(186, 46) };
         _collections.Changed += c => { _shelf.CollectionFilter = c; _shelf.Rebuild(); };
         AddChild(_collections);
@@ -156,8 +157,6 @@ public partial class LibraryCard : Control
         DrawString(PaperStyle.Abril, new Vector2(28, 44), "Library Card", HorizontalAlignment.Left, -1, 30, CustomizeUi.Chalk);
         DrawString(caps, new Vector2(W - 400, 40), "ROOM SHELF · MEMBER ID", HorizontalAlignment.Right, 370, 15, CustomizeUi.Chalk);
 
-        DrawPhoto(new Rect2(26, 78, 200, 196));
-
         DrawString(caps, new Vector2(262, 106), "MEMBER", HorizontalAlignment.Left, -1, 13, PaperStyle.Ink);
         DrawString(PaperStyle.Abril, new Vector2(342, 108), _member, HorizontalAlignment.Left, 300, 22, PaperStyle.Ink);
         DrawString(caps, new Vector2(660, 106), "LOGBOOKS", HorizontalAlignment.Left, -1, 13, PaperStyle.Ink);
@@ -193,52 +192,31 @@ public partial class LibraryCard : Control
         }
     }
 
-    /// <summary>The member photo: a smiling engineer in a cap and sunglasses.</summary>
-    private void DrawPhoto(Rect2 r)
+    /// <summary>The member photo: Loria, on a blue background, with the gold star badge.
+    /// Three layers: background, Loria (cut at the photo's edge), frame and badge.</summary>
+    private void AddPhoto()
     {
-        DrawRect(r, new Color("7FB1BD"));
-        DrawRect(new Rect2(r.Position + new Vector2(0, r.Size.Y * 0.62f), new Vector2(r.Size.X, r.Size.Y * 0.38f)), new Color("3C89A4", 0.5f));
-        Vector2 c = r.Position + new Vector2(r.Size.X / 2, r.Size.Y * 0.46f);
-        // shoulders
-        var body = new Vector2[16];
-        for (int i = 0; i < 16; i++)
-        {
-            float a = Mathf.Pi + i * Mathf.Pi / 15;
-            body[i] = new Vector2(c.X + Mathf.Cos(a) * 74, r.End.Y + Mathf.Sin(a) * 62);
-        }
-        DrawColoredPolygon(body, new Color("2F7690"));
-        DrawPolyline(body, PaperStyle.Ink, 3, true);
-        DrawColoredPolygon(new[] { new Vector2(c.X - 18, r.End.Y - 52), new Vector2(c.X, r.End.Y - 30), new Vector2(c.X + 18, r.End.Y - 52) }, new Color("F5EAD4"));
-        // face
-        DrawCircle(c, 50, new Color("D6B395"));
-        DrawArc(c, 50, 0, Mathf.Tau, 40, PaperStyle.Ink, 3, true);
-        // cap: dome + brim
-        var cap = new Vector2[18];
-        for (int i = 0; i < 17; i++)
-        {
-            float a = Mathf.Pi + i * Mathf.Pi / 16;
-            cap[i] = new Vector2(c.X + Mathf.Cos(a) * 52, c.Y - 12 + Mathf.Sin(a) * 44);
-        }
-        cap[17] = cap[0];
-        DrawColoredPolygon(cap[..17], PaperStyle.Red);
-        DrawPolyline(cap, PaperStyle.Ink, 3, true);
-        var brim = new[] { new Vector2(c.X + 30, c.Y - 14), new Vector2(c.X + 82, c.Y - 8), new Vector2(c.X + 48, c.Y - 4) };
-        DrawColoredPolygon(brim, PaperStyle.Red);
-        DrawPolyline(new[] { brim[0], brim[1], brim[2], brim[0] }, PaperStyle.Ink, 3, true);
-        // sunglasses and smile
-        DrawRect(new Rect2(c + new Vector2(-38, -2), new Vector2(32, 18)), PaperStyle.Ink);
-        DrawRect(new Rect2(c + new Vector2(6, -2), new Vector2(32, 18)), PaperStyle.Ink);
-        DrawLine(c + new Vector2(-6, 4), c + new Vector2(6, 4), PaperStyle.Ink, 3);
-        DrawArc(c + new Vector2(0, 20), 16, 0.3f, Mathf.Pi - 0.3f, 12, PaperStyle.Ink, 3, true);
-        DrawRect(r, PaperStyle.Ink, false, 3);
+        var photo = new Control { Position = PhotoAt.Position, Size = PhotoAt.Size, ClipContents = true, MouseFilter = MouseFilterEnum.Ignore };
+        AddChild(photo);
+        photo.AddChild(new ColorRect { Color = new Color("7FB1BD"), Size = PhotoAt.Size, MouseFilter = MouseFilterEnum.Ignore });
+        photo.AddChild(new ColorRect { Color = new Color("5E9BAE"), Position = new Vector2(0, PhotoAt.Size.Y * 0.66f), Size = PhotoAt.Size, MouseFilter = MouseFilterEnum.Ignore });
+        photo.AddChild(new Loria.LoriaSprite { View = Loria.LoriaSprite.Portrait, Size = PhotoAt.Size });
+        AddChild(new DrawBox { OnDraw = DrawBadge });
+    }
+
+    private static readonly Rect2 PhotoAt = new(26, 78, 200, 196);
+
+    private static void DrawBadge(DrawBox c)
+    {
+        c.DrawRect(PhotoAt, PaperStyle.Ink, false, 3);
         // gold star badge in the corner
-        Vector2 b = r.End - new Vector2(14, 16);
-        DrawCircle(b, 24, new Color("E2B65A"));
-        DrawArc(b, 24, 0, Mathf.Tau, 24, PaperStyle.Ink, 2, true);
+        Vector2 b = PhotoAt.End - new Vector2(14, 16);
+        c.DrawCircle(b, 24, new Color("E2B65A"));
+        c.DrawArc(b, 24, 0, Mathf.Tau, 24, PaperStyle.Ink, 2, true);
         var st = ShelfOverlay.StarPoints(b, 14);
         var o = new Vector2[11];
         st.CopyTo(o, 0);
         o[10] = st[0];
-        DrawPolyline(o, PaperStyle.Ink, 2, true);
+        c.DrawPolyline(o, PaperStyle.Ink, 2, true);
     }
 }

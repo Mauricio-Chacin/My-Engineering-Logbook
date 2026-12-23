@@ -68,9 +68,8 @@ is already on your PATH, that one is used.
 Then in the app, open the git menu and press **Sign in with GitHub**. The app
 copies a short code and opens github.com/login/device. Paste the code there and
 approve. Back in the app, pick the repository, branch and folder, and press
-**Use this repository**. The token is stored encrypted (Windows: DPAPI, tied to
-your Windows account; Linux/macOS: encrypted with a key tied to this machine),
-never in settings.json. *Sign out* deletes it. Only the PDFs are committed.
+**Use this repository**. The token is stored encrypted with a key tied to this
+computer (`Export/TokenStore.cs`), never in settings.json. *Sign out* deletes it. Only the PDFs are committed.
 
 **Developer test drive:** `godot --path . -- --demo` plays the whole flow by
 itself (scripts/Dev/DemoScript.cs), including an undo/redo check. To test the
@@ -102,12 +101,13 @@ scripts/                   C# code (one class per file)
     Book/BookRig.cs        The 3D book: hinge, page quads, page-turn sheet
     UI/                    Washi-tape toolbar, accordion menus, DONE seal
     Export/                LaTeX writer, PDF compiler, GitHub commit, settings
+  Loria/                   Loria: animation, text box, phone, tutorials (see *Loria* below)
 shaders/toon.gdshader      Two-tone cel shader with palette-tinted shadows
 assets/
   models/*.glb             Low-poly models: desk, logbook (closed + open), cork board,
                            plant, and placeholders (laptop, cutting board, chair, shelf)
   models/*_0.png           Each model's color texture (UV atlas). Edit it to recolor the model
-  textures/*.png           Flat 2D cards: floor, rug, window landscape, postcard paper,
+  textures/*.png           Flat 2D cards: floor, rug, window view (4 times of day), postcard paper,
                            postage stamp and date stamp
   ui/icons/*.png           Toolbar icons
   textures/logbook/        Electronic-symbols strip for the page margin
@@ -201,10 +201,47 @@ to `recordings/`).
 ## Achievements (Phase 3.2)
 
 - **The room loop:** A / D now go all the way around: desk → (D) bookshelf → back door → cork board → desk. Facing the door hides the chair. Models: `make_corkboard`, `make_door_frame`, `make_door_slab` in `tools/gen_models.py`.
-- **Done a logbook:** hover a spine on the shelf; the brass padlock ("DONE" ribbon) sits right of the star. Click it → "Finish this logbook?" → LOCK & CONTINUE. The book gets a brass clasp on its spine, opens read-only forever (no toolbar, no saving, opens on its first page), Custom is greyed out ("finished logbook"). Nothing is ever deleted.
+- **Done a logbook:** hover a spine on the shelf; the brass padlock ("DONE" ribbon) sits right of the star. Click it → "Finish this logbook?" → LOCK & CONTINUE. The book gets a brass clasp on its spine, opens read-only forever (no toolbar, no saving, opens on its first page), Custom is greyed out ("finished logbook"). Finishing never deletes anything; the trash can does (see Phase 4).
 - **Story + polaroid (PinFlow):** the camera turns to a clear desk. Step 1: one logbook sheet with the 4 prompts (What is it? / What did you learn? / Problems you overcame / Anything else?) and the normal toolbar minus DONE, zoom and git; CONTINUE. Step 2: drop or choose a photo (PNG/JPG), fit it (zoom, rotate, drag), type the title on the polaroid base. **Pin It!** lights up once it has a photo and a title: paper and polaroid fly off, the chair turns to the board and the pin drops on. Esc during the flow = finish later (click the padlock again to resume).
 - **The board:** click the Achievements paper on the cork board. "My Achievements" plaque with the year and ‹ › arrows (each year is a fresh board; years with pins only). Each achievement = story paper + polaroid held by a red pin; the pins are joined by a red thread drawn as a sine wave: more pins = more cycles, amplitude = logbook page count, phase = month of the first pin (`SineThread.cs`). Hover = lift + title tag; click = zoom on paper, stapled polaroid and the Logbook Stats card (entries, pages, longest logging streak, times "problem" was written, pinned-on date) with **Read the logbook**. Esc goes back; D / Esc leaves the board.
 - **Exit:** the Exit paper on the back door saves everything, opens the door onto daylight and closes the app. Closing the window saves too.
 - Saved in `user://logbooks/NNN/achievement.json`, `story.json`, `story.png`, `polaroid.png`; `library.json` gains `Locked` and `PinnedOn`.
 - Code: `scripts/Achievements/` (BoardScreen = 3D board and camera, BoardCanvas = the board drawn in a SubViewport, BoardOverlay = plaque / zoom / stats, PinFlow, FinishPopup, AchArt, SineThread, Achievement).
 - Test run: `godot -- --bench --achievements --empty` seeds 10 logbooks, walks the whole flow and saves screenshots to /tmp/ach_*.png.
+
+## Polish (Phase 4)
+
+![Shelf](docs/phase4/shelf_trash.png)
+
+- **DONE stamp on small logbooks:** the stamp shrinks with the page and stays above the symbols strip (`PageGeometry` sizes, `StampRadius` / `StampCenter` in `Pages/PageCanvas.cs`; the PDF uses the same numbers). Pressing DONE also turns to the side the stamp is on.
+- **Sharp toolbar text:** `Logbook/UI/SharpText.cs` draws the letters of MAKE, Aa, B, I, U at twice the screen size, so they stay crisp when the toolbar is scaled.
+- **Split screen at the desk:** `Main.DeskPose()` rolls the camera back just enough for Settings, Log and Custom to fit, whatever the window shape. A wide window looks the same as before.
+- **Delete a logbook:** hover a spine on the shelf and click the trash can (right of the padlock), then DELETE. Esc keeps it. Its pin leaves the board too, and if it was the one on the desk, the newest logbook left takes its place. The folder goes to the system's recycle bin; if there is no recycle bin it is deleted for good. Code: `Shelf/DeletePopup.cs`, `Library.Delete`.
+- **Bigger story paper:** clicking an achievement opens the paper almost as tall as the window. In split screen the stats card and polaroid sit beside it (`BoardOverlay.Layout()`).
+- **The window follows the clock:** morning 6:00 to 11:00, noon 11:00 to 15:00, afternoon 15:00 to 19:00, night the rest. It fades to the next view by itself while the app is open. Hours: `Room/WindowView.cs`. Pictures: `assets/textures/window_*.png`, drawn by `tools/gen_textures.py`.
+- Test run: `godot -- --bench --polish=desk` (or `log`, `shelf`, `board`), with `--win=960x1000` for split screen. Set `SHOTS` to an existing folder for the screenshots. `log`, `shelf` and `board` change the logbooks (`shelf` ends by deleting all of them), so they refuse to run without `--spare-folder`. Only add it with a spare user folder (on Linux: set `XDG_DATA_HOME`).
+
+## Loria (Phase 4)
+
+![The first visit](docs/loria/first_visit.jpg)
+
+- **First visit:** the first time you sit down at the desk, Loria asks for your name and shows you the room. Click (or Enter / Space) = next, *Skip* or Esc = end. Later starts get one short greeting. To see the first visit again, close the app and delete `user://loria.json` (in Godot: *Project > Open User Data Folder*).
+- **The phone (top right):** click it in any menu and Loria offers the tutorial of that menu. It rings the first time you open a menu and falls asleep after 3 minutes without you.
+- **Tutorials:** the logbook, a finished logbook, Custom and its 4 tools, the bookshelf, the achievements board, and finishing a project. The rest of the screen gets dark and a yellow line goes around what Loria talks about. The box places itself where it covers that the least, also in split screen.
+- **Small talk:** a line after 15 minutes without touching anything, and a message under the phone after 3 minutes of writing, then every 6 to 10 minutes. You can keep typing under it.
+- **Settings:** not built yet; Loria says it is coming soon.
+- **Library card:** the picture is Loria.
+
+Change things here:
+
+| What | Where |
+|---|---|
+| Everything Loria says, and the mood of each line | `Loria/LoriaScript.cs` |
+| How each of the 18 moods moves | `Loria/LoriaPose.cs` (one short block per mood, plain sine waves) |
+| When Loria talks (minutes) | the constants at the top of `Loria/LoriaGuide.cs` |
+| What gets lit up in each menu | `Loria/HelpRects.cs` and `Loria/Main.Loria.cs` |
+| The text box and the light | `Loria/LoriaBox.cs`, `shaders/loria_spotlight.gdshader` |
+
+The drawings are the original sprites cut into parts (`assets/loria/loria_parts.png`, positions in `loria_rig.json`). Nothing is redrawn: the parts only move.
+
+Test run: `godot -- --bench --loria=visit --spare-folder` (or `log`, `custom`, `shelf`, `board`, `finish`, `extras`, `timers`...; the list is in `Dev/LoriaShots.cs`), with `--win=960x1000` for split screen and `SHOTS` set to an existing folder. It changes the logbooks, so use a spare user folder (on Linux: set `XDG_DATA_HOME`).
