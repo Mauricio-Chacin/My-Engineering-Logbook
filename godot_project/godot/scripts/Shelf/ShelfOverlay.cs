@@ -26,7 +26,8 @@ public partial class ShelfOverlay : Control
     private LibraryCard _card;
     private TagPopup _popup;
     private Achievements.FinishPopup _finish;
-    private bool _lockHover;
+    private DeletePopup _delete;
+    private bool _lockHover, _trashHover;
 
     private BookshelfScreen.Spine _hover;          // spine under the mouse (or whose tag the mouse is on)
     private bool _plusHover;
@@ -65,16 +66,21 @@ public partial class ShelfOverlay : Control
         _finish = new Achievements.FinishPopup();
         _finish.Confirmed += b => _shelf.Finish(b);
         AddChild(_finish);
+        _delete = new DeletePopup();
+        _delete.Confirmed += b => _shelf.Delete(b);
+        AddChild(_delete);
         GetViewport().SizeChanged += () => { _shelf.Reframe(); QueueRedraw(); };
     }
 
-    public bool PopupOpen => _popup.Visible || _finish.Visible;
+    public bool PopupOpen => _popup.Visible || _finish.Visible || _delete.Visible;
     public TagPopup Popup => _popup;
     public Achievements.FinishPopup Finish => _finish;
+    public DeletePopup Delete => _delete;
     public LibraryCard Card => _card;
     public void ClosePopup()
     {
         if (_finish.Visible) _finish.Close();
+        else if (_delete.Visible) _delete.Close();
         else _popup.Close();
     }
 
@@ -93,6 +99,7 @@ public partial class ShelfOverlay : Control
         _plusHover = false;
         if (_popup.Visible) _popup.Close();
         _finish.Close();
+        _delete.Close();
     }
 
     /// <summary>A logbook was just put on the shelf: make it glow for a moment.</summary>
@@ -108,13 +115,18 @@ public partial class ShelfOverlay : Control
     private Rect2 TagRect(Rect2 spine)
     {
         float s = S, w = 430 * s, h = 84 * s;
-        float x = Mathf.Clamp(spine.GetCenter().X - w / 2, 20 * s, Size.X - w - 260 * s);
+        float x = Mathf.Clamp(spine.GetCenter().X - w / 2, 20 * s, Size.X - w - 350 * s);
         float y = Mathf.Max(70 * s, spine.Position.Y - h - 30 * s);
         return new Rect2(x, y, w, h);
     }
     private Rect2 StarRect(Rect2 tag) => new(tag.End + new Vector2(12, -tag.Size.Y / 2 - 36) * S, new Vector2(72, 72) * S);
     /// <summary>The padlock DONE button (finish the whole logbook), right of the star.</summary>
     private Rect2 LockRect(Rect2 tag) => new(tag.End + new Vector2(96, -tag.Size.Y / 2 - 52) * S, new Vector2(96, 100) * S);
+    /// <summary>The trash can (delete the logbook), right of the padlock.</summary>
+    private Rect2 TrashRect(Rect2 tag) => new(tag.End + new Vector2(208, -tag.Size.Y / 2 - 36) * S, new Vector2(72, 72) * S);
+
+    /// <summary>Middle of the trash can of the hovered logbook (for the developer screenshots).</summary>
+    public Vector2 TrashCenter => TrashRect(TagRect(_shelf.SpineRect(_hover))).GetCenter();
 
     public override void _Process(double delta)
     {
@@ -137,10 +149,11 @@ public partial class ShelfOverlay : Control
         if (hit == null && _hover != null && !PopupOpen)
         {
             Rect2 tag = TagRect(_shelf.SpineRect(_hover));
-            if (tag.Merge(StarRect(tag)).Merge(LockRect(tag)).Grow(10 * s).HasPoint(m) || _shelf.SpineRect(_hover).Merge(tag).HasPoint(m)) hit = _hover;
+            if (tag.Merge(StarRect(tag)).Merge(LockRect(tag)).Merge(TrashRect(tag)).Grow(10 * s).HasPoint(m) || _shelf.SpineRect(_hover).Merge(tag).HasPoint(m)) hit = _hover;
         }
         if (hit != _hover) { _hover = hit; }
         _lockHover = _hover != null && LockRect(TagRect(_shelf.SpineRect(_hover))).HasPoint(m);
+        _trashHover = _hover != null && TrashRect(TagRect(_shelf.SpineRect(_hover))).HasPoint(m);
         _plusHover = !overUi && _hover == null && _shelf.HasPlusSlot && _shelf.PlusRow == _shelf.Row && _shelf.PlusRect().Grow(10).HasPoint(m);
         _shelf.SetHover(_hover, (float)delta);
         MouseDefaultCursorShape = (_hover != null && (!_hover.Book.Pinned || !_lockHover)) || _plusHover ? CursorShape.PointingHand : CursorShape.Arrow;
@@ -166,6 +179,7 @@ public partial class ShelfOverlay : Control
             {
                 Rect2 tag = TagRect(_shelf.SpineRect(_hover));
                 if (StarRect(tag).HasPoint(p)) { _shelf.ToggleFavorite(_hover.Book); AcceptEvent(); return; }
+                if (TrashRect(tag).HasPoint(p)) { _delete.Open(_hover.Book); _hover = null; AcceptEvent(); return; }   // confirm first
                 if (LockRect(tag).HasPoint(p))
                 {
                     if (!_hover.Book.Locked) { _finish.Open(_hover.Book); _hover = null; }   // confirm first
@@ -321,7 +335,16 @@ public partial class ShelfOverlay : Control
             DrawString(Hand, new Vector2(lr.Position.X - 30 * s, lr.End.Y + 22 * s), "on your board", HorizontalAlignment.Center, lr.Size.X + 60 * s, (int)(18 * s), CustomizeUi.Chalk);
         }
         else Achievements.AchArt.Padlock(this, lc, 0.62f * s, _lockHover);
-        if (_lockHover) DrawLockTip(new Vector2(lr.End.X + 10 * s, lr.Position.Y - 10 * s), s, b);
+        // the trash can: delete the logbook
+        Rect2 tr = TrashRect(tag);
+        Vector2 tc = tr.GetCenter();
+        float trad = tr.Size.X / 2;
+        DrawCircle(tc + new Vector2(3, 4) * s, trad, new Color(0, 0, 0, 0.35f));
+        DrawCircle(tc, trad, _trashHover ? PaperStyle.Red : PaperStyle.Paper);
+        DrawArc(tc, trad, 0, Mathf.Tau, 32, PaperStyle.Ink, 3 * s, true);
+        DeletePopup.TrashCan(this, tc, s, _trashHover ? PaperStyle.Paper : PaperStyle.Coral);
+
+        if (_lockHover) DrawLockTip(new Vector2(lr.End.X + 10 * s, lr.Position.Y + 120 * s), s, b);
     }
 
     /// <summary>Dark tooltip next to the padlock: what it does.</summary>

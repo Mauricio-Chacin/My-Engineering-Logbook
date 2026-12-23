@@ -294,7 +294,7 @@ public abstract partial class CustomMenu : Control
             }
         // the 1-2-3-4 steps need room: only in wide windows
         if (!Narrow)
-            CustomizeUi.DrawSteps(this, Step, s, new Vector2(Mat.End.X - 30 * s, Mat.Position.Y + 34 * s));
+            CustomizeUi.DrawSteps(this, Step, s, new Vector2(Mat.End.X - 72 * s, Mat.Position.Y + 34 * s));
         Font f = PaperStyle.Jost;
         DrawString(f, _undo.Position + new Vector2(0, 58 * s), "CTRL+Z", HorizontalAlignment.Center, 48 * s, (int)(10 * s), CustomizeUi.Chalk);
         DrawString(f, _redo.Position + new Vector2(0, 58 * s), "CTRL+Y", HorizontalAlignment.Center, 48 * s, (int)(10 * s), CustomizeUi.Chalk);

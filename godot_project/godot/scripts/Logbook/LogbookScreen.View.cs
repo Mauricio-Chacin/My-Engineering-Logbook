@@ -145,13 +145,13 @@ public partial class LogbookScreen
     }
 
     /// <summary>Show the left (-1) or right (+1) page with a sideways sweep.</summary>
-    private void ShowSide(int side)
+    private void ShowSide(int side, bool animate = true)
     {
         if (!_view.Single || _view.Side == side) return;
         _view.Side = side;
         _view.Zoom = 1;
         _view.Center = _view.BaseRect().Position;
-        ApplyView(animate: true);
+        ApplyView(animate);
     }
 
     /// <summary>One page forward or back: sweep inside the spread, or turn the sheet.</summary>

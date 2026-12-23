@@ -105,6 +105,18 @@ public class Library
         return b;
     }
 
+    /// <summary>Takes a logbook off the shelf for good. Its folder goes to the
+    /// computer's recycle bin (or is deleted where there is none). If it was the
+    /// logbook on the desk, the newest one left takes its place.</summary>
+    public void Delete(ShelfBook b)
+    {
+        string folder = FolderOf(b.Id);
+        if (Directory.Exists(folder) && OS.MoveToTrash(folder) != Error.Ok) Directory.Delete(folder, true);
+        Books.Remove(b);
+        if (CurrentId == b.Id) CurrentId = Books.Count > 0 ? Books[^1].Id : "";
+        Save();
+    }
+
     /// <summary>Adds a collection (or returns the one with that name).</summary>
     public Collection AddCollection(string name)
     {

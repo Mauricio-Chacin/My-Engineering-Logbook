@@ -78,7 +78,7 @@ public partial class MeasureMenu : CustomMenu
     // where the parts sit when shown. Narrow windows stack them in one slim
     // column on the right (protractor, presets, card), so the drawer leaves
     // as much room as possible for the book beside it.
-    private Vector2 DialAt => Narrow ? M(0.80f, 0.2f) : M(0.74f, 0.27f);
+    private Vector2 DialAt => Narrow ? M(0.80f, 0.245f) : M(0.74f, 0.27f);
     private Vector2 SquareAt => Narrow ? M(0.69f, 0.31f) : M(0.62f, 0.5f);
     private Vector2 CardAt => Narrow ? M(0.74f, 0.55f) : M(0.8f, 0.47f);
     private Vector2 DialCenter => DialAt + Shift(_drawer);

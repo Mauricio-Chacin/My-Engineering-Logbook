@@ -207,9 +207,14 @@ public partial class PageCanvas : Control
         DrawLine(b, b - dir * 12 - side * 8, Red, 3f, true);
     }
 
-    /// <summary>The DONE stamp on the last page of a sealed entry (same art as the animation).</summary>
-    public static readonly Vector2 StampCenter = new(540, 735);
-    public const float StampRadius = 95f, StampRotation = -0.18f;
+    /// <summary>The DONE stamp on the last page of a sealed entry (same art as the animation).
+    /// It sits in the bottom right of the writing area of ANY page size, and gets a
+    /// little smaller on small logbooks so it always fits on the paper.</summary>
+    public static float StampRadius
+        => 95f * Mathf.Sqrt(Mathf.Min(1f, Mathf.Min(PageGeometry.Width / 700f, PageGeometry.Height / 980f)));
+    public static Vector2 StampCenter
+        => new(PageGeometry.TextRight - 17f - StampRadius, PageGeometry.SymbolsY - 40f - StampRadius);
+    public const float StampRotation = -0.18f;
 
     private void DrawSeal()
     {
