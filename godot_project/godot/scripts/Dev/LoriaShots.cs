@@ -263,10 +263,6 @@ public class LoriaShots
         Press(Key.Escape);
         await Wait(2.5);
         Check("Esc while the bookshelf opens", _main.LoriaPlace == "room" && _main.Facing == Main.Spot.Desk && !_main.GetNode<BookshelfScreen>("Bookshelf").Overlay.IsVisibleInTree());
-        // Settings: coming soon
-        _main.GetNode("Menu/Settings").EmitSignal("Pressed", "settings");
-        await Wait(0.3);
-        await Steps("settings");
         // No, thanks
         Click(Middle(Guide.Phone));
         await Wait(0.3);

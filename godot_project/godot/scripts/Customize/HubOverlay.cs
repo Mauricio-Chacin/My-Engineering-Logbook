@@ -73,7 +73,7 @@ public partial class HubOverlay : Control
         _tape.AddChild(title);
 
         // [Esc] back to desk (the Esc key does the same).
-        _esc = CustomizeUi.KeyChip("Esc", "back to desk", () => BackPressed?.Invoke());
+        _esc = CustomizeUi.KeyChip("back to desk", () => BackPressed?.Invoke(), "back");
         _esc.Name = "Back";
         AddChild(_esc);
     }
@@ -136,6 +136,7 @@ public partial class HubOverlay : Control
 
     public override void _GuiInput(InputEvent ev)
     {
+        if (_hub.UseKey(ev)) { AcceptEvent(); return; }
         if (ev is InputEventMouseButton mb && mb.Pressed && mb.ButtonIndex == MouseButton.Left && _hover >= 0)
             ToolClicked?.Invoke(_hover);
     }
@@ -163,7 +164,7 @@ public partial class HubOverlay : Control
 
         // "start here" next to badge 1.
         Vector2 b1 = BadgePos(rects[0], 0, s);
-        DrawString(Hand, b1 + new Vector2(18, -24) * s, "start here", HorizontalAlignment.Left, -1, (int)(18 * s), Chalk);
+        this.Write(Hand, b1 + new Vector2(18, -24) * s, "start here", HorizontalAlignment.Left, -1, (int)(18 * s), Chalk);
         DrawPolyline(new[] { b1 + new Vector2(30, -20) * s, b1 + new Vector2(14, -2) * s }, Chalk, 1.6f * s, true);
         DrawPolyline(new[] { b1 + new Vector2(14, -10) * s, b1 + new Vector2(14, -2) * s, b1 + new Vector2(22, -4) * s }, Chalk, 1.6f * s, true);
 
@@ -176,7 +177,7 @@ public partial class HubOverlay : Control
             float w = PaperStyle.Jost.GetStringSize(_noteText, HorizontalAlignment.Left, -1, fs).X + 32 * s;
             var box = new Rect2(_esc.Position.X + _esc.Size.X * s / 2 - w / 2, _esc.Position.Y + 44 * s, w, 36 * s);
             DrawStyleBox(PaperStyle.Box(PaperStyle.Paper), box);
-            DrawString(PaperStyle.Jost, box.Position + new Vector2(16 * s, 24 * s), _noteText, HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
+            this.Write(PaperStyle.Jost, box.Position + new Vector2(16 * s, 24 * s), _noteText, HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
         }
     }
 
@@ -185,7 +186,7 @@ public partial class HubOverlay : Control
     {
         Vector2 c = r.GetCenter(), rad = r.Size / 2f;
         // Hovered loops redraw with new wobble ~8 times a second ("boiling" lines).
-        float boil = on ? Mathf.Floor(_time * 8f) * 0.9f : 0f;
+        float boil = on && !Prefs.Now.Access.Still ? Mathf.Floor(_time * 8f) * 0.9f : 0f;
         Color col = on ? PaperStyle.Coral : new Color(Chalk, 0.55f);
         float width = (on ? 3.0f : 1.6f) * s;
         for (int loop = 0; loop < 3; loop++)
@@ -228,7 +229,7 @@ public partial class HubOverlay : Control
         if (filled) DrawCircle(c, rad, PaperStyle.Red);
         DrawArc(c, rad, 0, Mathf.Tau, 28, filled ? PaperStyle.Ink : Chalk, 2f * s, true);
         int fs = (int)(18 * s);
-        DrawString(Serif, c + new Vector2(-rad, fs * 0.36f), number.ToString(), HorizontalAlignment.Center, 2 * rad, fs,
+        this.Write(Serif, c + new Vector2(-rad, fs * 0.36f), number.ToString(), HorizontalAlignment.Center, 2 * rad, fs,
                    filled ? new Color("F3E9D6") : Chalk);
     }
 
@@ -248,7 +249,7 @@ public partial class HubOverlay : Control
         var box = new Rect2(-size / 2, size);
         DrawStyleBox(PaperStyle.Box(PaperStyle.Paper, 2, 3), box);
         DrawBadge(box.Position + new Vector2(24 * s, size.Y / 2), i + 1, s * 0.85f, filled: true);
-        DrawString(Serif, box.Position + new Vector2(46 * s, size.Y / 2 + fs * 0.34f), text, HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
+        this.Write(Serif, box.Position + new Vector2(46 * s, size.Y / 2 + fs * 0.34f), text, HorizontalAlignment.Left, -1, fs, PaperStyle.Ink);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 
@@ -273,7 +274,7 @@ public partial class HubOverlay : Control
         float top = Mathf.Max(_esc.Position.Y + 48 * s, Mathf.Min(a.Y, b.Y) - 10 * s);
         var path = Smooth(new[] { a, new Vector2(Mathf.Lerp(a.X, b.X, 0.3f), top), new Vector2(Mathf.Lerp(a.X, b.X, 0.7f), top), b });
         DashedPath(path, col, s);
-        DrawString(Hand, new Vector2((a.X + b.X) / 2 - 20 * s, top + 30 * s), "then", HorizontalAlignment.Left, -1, fs, Chalk);
+        this.Write(Hand, new Vector2((a.X + b.X) / 2 - 20 * s, top + 30 * s), "then", HorizontalAlignment.Left, -1, fs, Chalk);
 
         // 2 -> 3 : down the gap right of the book, then left under it
         float colX = (book.End.X + Mathf.Min(r[1].Position.X, r[3].Position.X)) / 2f;
@@ -282,7 +283,7 @@ public partial class HubOverlay : Control
         b = new Vector2(r[2].End.X + r[2].Size.X * 0.09f + 8 * s, low - 14 * s);
         path = Smooth(new[] { a, new Vector2(colX, a.Y + 40 * s), new Vector2(colX, low - 50 * s), new Vector2(colX - 50 * s, low), new Vector2(book.GetCenter().X, low + 4 * s), b });
         DashedPath(path, col, s);
-        DrawString(Hand, new Vector2(colX - 52 * s, (a.Y + low) / 2 + 30 * s), "next", HorizontalAlignment.Left, -1, fs, Chalk);
+        this.Write(Hand, new Vector2(colX - 52 * s, (a.Y + low) / 2 + 30 * s), "next", HorizontalAlignment.Left, -1, fs, Chalk);
 
         // 3 -> 4 : along the bottom of the mat
         float bottom = mat.End.Y - 20 * s;
@@ -290,7 +291,7 @@ public partial class HubOverlay : Control
         b = new Vector2(r[3].Position.X - r[3].Size.X * 0.09f - 8 * s, r[3].GetCenter().Y + r[3].Size.Y * 0.3f);
         path = Smooth(new[] { a, new Vector2(Mathf.Lerp(a.X, b.X, 0.3f), bottom), new Vector2(Mathf.Lerp(a.X, b.X, 0.75f), bottom), b });
         DashedPath(path, col, s);
-        DrawString(Hand, new Vector2((a.X + b.X) / 2 - 16 * s, bottom - 8 * s), "last", HorizontalAlignment.Left, -1, fs, Chalk);
+        this.Write(Hand, new Vector2((a.X + b.X) / 2 - 16 * s, bottom - 8 * s), "last", HorizontalAlignment.Left, -1, fs, Chalk);
     }
 
     private readonly List<Rect2> _hide = new();

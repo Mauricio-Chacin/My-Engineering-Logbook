@@ -21,7 +21,9 @@ public partial class BoardOverlay : Control
     private Achievement _zoom;
     private float _zoomK;                     // 0..1: the reading view fading / sliding in
     private Tween _zoomTween;
-    private bool _hoverPrev, _hoverNext, _hoverRead;
+    private bool _hoverPrev, _hoverNext, _hoverRead, _hoverAloud, _reading;
+
+    private static bool SpeakerOn => Prefs.Now.Access.Speaker;
 
     public BoardOverlay(BoardScreen board) => _board = board;
 
@@ -41,9 +43,9 @@ public partial class BoardOverlay : Control
     {
         SetAnchorsAndOffsetsPreset(LayoutPreset.FullRect);
         MouseFilter = MouseFilterEnum.Stop;
-        _back = CustomizeUi.KeyChip("D / Esc", "back to desk", () => _board.Close());
+        _back = CustomizeUi.KeyChip("back to desk", () => _board.Close(), "right", "back");
         AddChild(_back);
-        _backZoom = CustomizeUi.KeyChip("Esc", "back to the board", () => _board.Unzoom());
+        _backZoom = CustomizeUi.KeyChip("back to the board", () => _board.Unzoom(), "back");
         _backZoom.Visible = false;
         AddChild(_backZoom);
     }
@@ -61,7 +63,7 @@ public partial class BoardOverlay : Control
     private static Rect2 NextArrow => new(Plaque.End.X + 30, Plaque.Position.Y, 100, 96);
 
     /// <summary>Where the parts of the reading view go, for the shape of the window.</summary>
-    private readonly record struct ZoomLayout(bool Tall, Rect2 Paper, Vector2 Polaroid, float PolaroidW, Rect2 Card, Rect2 Read);
+    private readonly record struct ZoomLayout(bool Tall, Rect2 Paper, Vector2 Polaroid, float PolaroidW, Rect2 Card, Rect2 Read, Rect2 Aloud);
 
     /// <summary>
     /// The paper is as tall as the window allows, so the story is easy to read,
@@ -79,15 +81,18 @@ public partial class BoardOverlay : Control
             float h = Mathf.Min(window.Y - 190, 1260 / pageShape), w = h * pageShape;
             float y = (top + 110 + bottom - 50 - h) / 2, x = 50 + (1260 - w) / 2;
             var card = new Rect2(x + w + 40, y + 140, 500, Mathf.Min(1060, h - 770));     // under Loria's phone
+            var button = new Rect2(card.Position.X + 30, card.End.Y - 120, card.Size.X - 60, 90);
+            var above = new Rect2(button.Position - new Vector2(0, 108), button.Size);
             return new ZoomLayout(true, new Rect2(x, y, w, h), new Vector2(x + w - 62, y + h - 590), 480,
-                                  card, new Rect2(card.Position.X + 30, card.End.Y - 120, card.Size.X - 60, 90));
+                                  card, SpeakerOn ? above : button, SpeakerOn ? button : default);
         }
         float ph = window.Y - 50, pw = ph * pageShape;
         if (pw > 760) { pw = 760; ph = pw / pageShape; }
         float py = (top + bottom - ph) / 2;
         var stats = new Rect2(1235, 172, 640, 740);
         return new ZoomLayout(false, new Rect2(275, py, pw, ph), new Vector2(275 + pw - 52, py + ph - 370), 250,
-                              stats, new Rect2(stats.Position.X + 36, stats.End.Y - 92, stats.Size.X - 72, 62));
+                              stats, new Rect2(stats.Position.X + 36, stats.End.Y - 92, stats.Size.X - 72, 62),
+                              SpeakerOn ? new Rect2(stats.Position.X + 36, stats.End.Y + 26, stats.Size.X - 72, 62) : default);
     }
 
     public override void _Process(double delta)
@@ -102,23 +107,27 @@ public partial class BoardOverlay : Control
 
         Vector2 m = GetLocalMousePosition();
         Vector2 d = Design(m);
-        bool prev = _hoverPrev, next = _hoverNext, read = _hoverRead;
+        bool prev = _hoverPrev, next = _hoverNext, read = _hoverRead, aloud = _hoverAloud, reading = _reading;
         _hoverPrev = _zoom == null && _board.HasPrev && PrevArrow.HasPoint(d);
         _hoverNext = _zoom == null && _board.HasNext && NextArrow.HasPoint(d);
         _hoverRead = _zoom != null && _zoomK > 0.9f && Layout().Read.HasPoint(d);
+        _hoverAloud = _zoom != null && _zoomK > 0.9f && Layout().Aloud.HasPoint(d);
+        _reading = SpeakerOn && Speaker.Now.Reading;
         int hover = _zoom == null ? _board.UpdateHover(m) : -1;
-        MouseDefaultCursorShape = hover >= 0 || _hoverPrev || _hoverNext || _hoverRead ? CursorShape.PointingHand : CursorShape.Arrow;
-        if (prev != _hoverPrev || next != _hoverNext || read != _hoverRead) QueueRedraw();
+        MouseDefaultCursorShape = hover >= 0 || _hoverPrev || _hoverNext || _hoverRead || _hoverAloud ? CursorShape.PointingHand : CursorShape.Arrow;
+        if (prev != _hoverPrev || next != _hoverNext || read != _hoverRead || aloud != _hoverAloud || reading != _reading) QueueRedraw();
     }
 
     public override void _GuiInput(InputEvent ev)
     {
+        if (_board.UseKey(ev)) { AcceptEvent(); return; }           // a mouse button or the wheel can be a shortcut
         if (ev is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) return;
         Vector2 d = Design(mb.Position);
         AcceptEvent();
         if (_zoom != null)
         {
             if (_hoverRead) _board.Read(_zoom);
+            else if (_hoverAloud) ReadOutLoud();
             else if (Layout() is var l && !l.Card.HasPoint(d) && !l.Paper.Grow(20).HasPoint(d)) _board.Unzoom();   // click outside: back
             return;
         }
@@ -126,6 +135,14 @@ public partial class BoardOverlay : Control
         if (NextArrow.HasPoint(d) && _board.HasNext) { _board.ShowYear(_board.Year + 1); return; }
         int i = _board.UpdateHover(mb.Position);
         if (i >= 0) _board.ZoomTo(i);
+    }
+
+    /// <summary>The speaker reads the story of the zoomed achievement; again = stop.</summary>
+    public void ReadOutLoud()
+    {
+        if (_zoom is not { } a) return;
+        if (Speaker.Now.Reading) Speaker.Now.StopReading();
+        else Speaker.Now.Read(a.Words(), () => _zoom == a);
     }
 
     public void ShowZoom(Achievement a)
@@ -173,13 +190,13 @@ public partial class BoardOverlay : Control
         inner.SetBorderWidthAll(2);
         inner.SetCornerRadiusAll(6);
         DrawStyleBox(inner, r.Grow(-10));
-        DrawString(PaperStyle.Abril, new Vector2(x, y + 66), "My Achievements", HorizontalAlignment.Center, w - 280, 46, AchArt.Ink);
+        this.Write(PaperStyle.Abril, new Vector2(x, y + 66), "My Achievements", HorizontalAlignment.Center, w - 280, 46, AchArt.Ink, scale: S);
         for (float yy = y + 28; yy < y + 72; yy += 8) DrawLine(new Vector2(x + w - 255, yy), new Vector2(x + w - 255, yy + 4), AchArt.Red, 2);
-        DrawString(PaperStyle.Abril, new Vector2(x + w - 255, y + 68), _board.Year.ToString(), HorizontalAlignment.Center, 230, 50, AchArt.Red);
+        this.Write(PaperStyle.Abril, new Vector2(x + w - 255, y + 68), _board.Year.ToString(), HorizontalAlignment.Center, 230, 50, AchArt.Red, scale: S);
         DrawArrow(PrevArrow, -1, _board.HasPrev, _hoverPrev);
         DrawArrow(NextArrow, 1, _board.HasNext, _hoverNext);
-        if (_board.HasPrev) DrawString(AchArt.JostSpaced, new Vector2(PrevArrow.Position.X - 110, y + 58), (_board.Year - 1).ToString(), HorizontalAlignment.Center, 100, 18, new Color(AchArt.Snow, 0.85f));
-        if (_board.HasNext) DrawString(AchArt.JostSpaced, new Vector2(NextArrow.End.X + 10, y + 58), (_board.Year + 1).ToString(), HorizontalAlignment.Center, 100, 18, new Color(AchArt.Snow, 0.85f));
+        if (_board.HasPrev) this.Write(AchArt.JostSpaced, new Vector2(PrevArrow.Position.X - 110, y + 58), (_board.Year - 1).ToString(), HorizontalAlignment.Center, 100, 18, new Color(AchArt.Snow, 0.85f), scale: S);
+        if (_board.HasNext) this.Write(AchArt.JostSpaced, new Vector2(NextArrow.End.X + 10, y + 58), (_board.Year + 1).ToString(), HorizontalAlignment.Center, 100, 18, new Color(AchArt.Snow, 0.85f), scale: S);
     }
 
     private void DrawArrow(Rect2 r, int dir, bool on, bool hover)
@@ -220,7 +237,7 @@ public partial class BoardOverlay : Control
         if (a.Story == null)
         {
             float u = local.Size.X / 620;
-            DrawString(AchArt.Hand, local.Position + new Vector2(90, 120) * u, a.Title, HorizontalAlignment.Left, -1, (int)(34 * u), AchArt.Teal);
+            this.Write(AchArt.Hand, local.Position + new Vector2(90, 120) * u, a.Title, HorizontalAlignment.Left, -1, (int)(34 * u), AchArt.Teal, scale: S);
             AchArt.Scribble(this, local.Position + new Vector2(90, 170) * u, 440 * u, 14, 34 * u, a.Pages + 3);
         }
         AchArt.Pushpin(this, new Vector2(0, local.Position.Y + 22), 1.4f);
@@ -238,7 +255,7 @@ public partial class BoardOverlay : Control
         if (l.Tall) DrawTallStatsCard(a, l);
         else DrawStatsCard(a, l);
         DrawSetTransformMatrix(design);
-        if (!l.Tall) DrawString(AchArt.Hand, new Vector2(l.Card.Position.X, l.Card.End.Y + 70), "pinned on your board", HorizontalAlignment.Center, l.Card.Size.X, 26, new Color(AchArt.Snow, 0.75f * k));
+        if (!l.Tall) this.Write(AchArt.Hand, new Vector2(l.Card.Position.X, l.Card.End.Y + (SpeakerOn ? 130 : 70)), "pinned on your board", HorizontalAlignment.Center, l.Card.Size.X, 26, new Color(AchArt.Snow, 0.75f * k), scale: S);
     }
 
     /// <summary>The stats card of a split-screen window: narrow, with big letters
@@ -251,7 +268,7 @@ public partial class BoardOverlay : Control
         head.SetBorderWidthAll(5);
         head.CornerRadiusTopLeft = head.CornerRadiusTopRight = 30;
         DrawStyleBox(head, new Rect2(r.Position, new Vector2(r.Size.X, 116)));
-        DrawString(PaperStyle.Abril, r.Position + new Vector2(0, 78), "Logbook Stats", HorizontalAlignment.Center, r.Size.X, 54, AchArt.Snow);
+        this.Write(PaperStyle.Abril, r.Position + new Vector2(0, 78), "Logbook Stats", HorizontalAlignment.Center, r.Size.X, 54, AchArt.Snow, scale: S);
 
         float x = r.Position.X + 32, w = r.Size.X - 64, y = r.Position.Y + 176;
         AchArt.DrawFitted(this, AchArt.JostBold, a.Book?.Name ?? "", new Vector2(x, y), w, 40, AchArt.Ink);
@@ -266,20 +283,23 @@ public partial class BoardOverlay : Control
         {
             DrawLine(new Vector2(x, y), new Vector2(x + w, y), new Color(AchArt.Ink, 0.25f), 3);
             float line = y + gap * 0.62f;
-            DrawString(AchArt.JostSpaced, new Vector2(x, line), label, HorizontalAlignment.Left, -1, 27, AchArt.Ink);
-            DrawString(PaperStyle.Abril, new Vector2(x, line + 6), value, HorizontalAlignment.Right, w, value.Length > 6 ? 38 : 64, AchArt.Red);
+            this.Write(AchArt.JostSpaced, new Vector2(x, line), label, HorizontalAlignment.Left, -1, 27, AchArt.Ink, scale: S);
+            this.Write(PaperStyle.Abril, new Vector2(x, line + 6), value, HorizontalAlignment.Right, w, value.Length > 6 ? 38 : 64, AchArt.Red, scale: S);
             y += gap;
         }
-        DrawReadButton(l.Read, 36);
+        DrawButton(l.Read, 36, "Read the logbook", _hoverRead);
+        if (SpeakerOn) DrawButton(l.Aloud, 36, AloudText, _hoverAloud);
     }
 
-    private void DrawReadButton(Rect2 b, int size)
+    private string AloudText => _reading ? "Stop reading" : "Read it out loud";
+
+    private void DrawButton(Rect2 b, int size, string text, bool hover)
     {
-        var box = new StyleBoxFlat { BgColor = _hoverRead ? AchArt.Gold : AchArt.Paper, BorderColor = AchArt.Ink };
+        var box = new StyleBoxFlat { BgColor = hover ? AchArt.Gold : AchArt.Paper, BorderColor = AchArt.Ink };
         box.SetBorderWidthAll(3);
         box.SetCornerRadiusAll(12);
         DrawStyleBox(box, b);
-        DrawString(AchArt.JostBold, b.Position + new Vector2(0, b.Size.Y / 2 + size * 0.38f), "Read the logbook", HorizontalAlignment.Center, b.Size.X, size, AchArt.Ink);
+        this.Write(AchArt.JostBold, b.Position + new Vector2(0, b.Size.Y / 2 + size * 0.38f), text, HorizontalAlignment.Center, b.Size.X, size, AchArt.Ink, scale: S);
     }
 
     private void DrawStatsCard(Achievement a, ZoomLayout l)
@@ -293,19 +313,19 @@ public partial class BoardOverlay : Control
         DrawStyleBox(head, new Rect2(r.Position, new Vector2(r.Size.X, 96)));
         for (float x = r.Position.X + 30; x < r.End.X - 30; x += 22)
             DrawLine(new Vector2(x, r.Position.Y + 8), new Vector2(x + 14, r.Position.Y + 88), new Color(1, 1, 1, 0.06f), 6);
-        DrawString(PaperStyle.Abril, r.Position + new Vector2(38, 64), "Logbook Stats", HorizontalAlignment.Left, -1, 40, AchArt.Snow);
+        this.Write(PaperStyle.Abril, r.Position + new Vector2(38, 64), "Logbook Stats", HorizontalAlignment.Left, -1, 40, AchArt.Snow, scale: S);
         AchArt.Padlock(this, new Vector2(r.End.X - 70, r.Position.Y + 52), 0.42f, false, false);
 
         float x0 = r.Position.X + 36, w = r.Size.X - 72, y = r.Position.Y + 150;
-        DrawString(AchArt.JostBold, new Vector2(x0, y), a.Book?.Name ?? "", HorizontalAlignment.Left, w, 30, AchArt.Ink);
-        DrawString(PaperStyle.Jost, new Vector2(x0, y + 34), "locked · read only", HorizontalAlignment.Left, -1, 20, AchArt.Brown);
+        this.Write(AchArt.JostBold, new Vector2(x0, y), a.Book?.Name ?? "", HorizontalAlignment.Left, w, 30, AchArt.Ink, scale: S);
+        this.Write(PaperStyle.Jost, new Vector2(x0, y + 34), "locked · read only", HorizontalAlignment.Left, -1, 20, AchArt.Brown, scale: S);
         y += 62;
         void Row(string label, string sub, string value, bool small = false)
         {
             DrawLine(new Vector2(x0, y), new Vector2(x0 + w, y), new Color(AchArt.Ink, 0.25f), 2);
-            DrawString(AchArt.JostSpaced, new Vector2(x0, y + 34), label, HorizontalAlignment.Left, w * 0.62f, 17, AchArt.Ink);
-            if (sub != null) DrawString(AchArt.FrauncesItalic, new Vector2(x0, y + 60), sub, HorizontalAlignment.Left, -1, 18, AchArt.Brown);
-            DrawString(PaperStyle.Abril, new Vector2(x0, y + (small ? 62 : 66)), value, HorizontalAlignment.Right, w, small ? 34 : 52, AchArt.Red);
+            this.Write(AchArt.JostSpaced, new Vector2(x0, y + 34), label, HorizontalAlignment.Left, w * 0.62f, 17, AchArt.Ink, scale: S);
+            if (sub != null) this.Write(AchArt.FrauncesItalic, new Vector2(x0, y + 60), sub, HorizontalAlignment.Left, -1, 18, AchArt.Brown, scale: S);
+            this.Write(PaperStyle.Abril, new Vector2(x0, y + (small ? 62 : 66)), value, HorizontalAlignment.Right, w, small ? 34 : 52, AchArt.Red, scale: S);
             y += 82;
         }
         Row("ENTRIES", null, a.Entries.ToString());
@@ -314,6 +334,7 @@ public partial class BoardOverlay : Control
         Row("TIMES YOU WROTE \u201CPROBLEM\u201D", a.Problems > 0 ? "and you beat them all" : "smooth sailing", a.Problems.ToString());
         Row("PINNED ON", null, a.PinnedOn.ToString("MMM d, yyyy"), true);
 
-        DrawReadButton(l.Read, 26);
+        DrawButton(l.Read, 26, "Read the logbook", _hoverRead);
+        if (SpeakerOn) DrawButton(l.Aloud, 26, AloudText, _hoverAloud);
     }
 }

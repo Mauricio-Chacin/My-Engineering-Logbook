@@ -43,7 +43,7 @@ public partial class TagPopup : Control
         _confirm.Position = new Vector2(W - 270, H - 84);
         _confirm.Size = new Vector2(230, 56);
         AddChild(_confirm);
-        _cancel = CustomizeUi.KeyChip("Esc", "cancel", Close);
+        _cancel = CustomizeUi.KeyChip("cancel", Close, "back");
         foreach (string c in new[] { "font_color", "font_hover_color", "font_pressed_color" }) _cancel.AddThemeColorOverride(c, PaperStyle.Ink);
         _cancel.Position = new Vector2(36, H - 74);
         AddChild(_cancel);
@@ -124,22 +124,22 @@ public partial class TagPopup : Control
         DrawCircle(new Vector2(W / 2, 34), 14, new Color("5C3526"));
         DrawArc(new Vector2(W / 2, 34), 14, 0, Mathf.Tau, 24, PaperStyle.Ink, 2, true);
 
-        DrawString(PaperStyle.Abril, new Vector2(40, 104), "New logbook", HorizontalAlignment.Left, -1, 44, PaperStyle.Red);
+        this.Write(PaperStyle.Abril, new Vector2(40, 104), "New logbook", HorizontalAlignment.Left, -1, 44, PaperStyle.Red);
         int tag = Library.Instance.NextTag;
-        DrawString(PaperStyle.Jost, new Vector2(W - 260, 98), $"TAG No. {tag:000}", HorizontalAlignment.Right, 220, 18, PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, new Vector2(W - 260, 98), $"TAG No. {tag:000}", HorizontalAlignment.Right, 220, 18, PaperStyle.Ink);
         DrawLine(new Vector2(40, 124), new Vector2(W - 40, 124), PaperStyle.Red, 2);
 
         Font caps = new FontVariation { BaseFont = PaperStyle.Jost, SpacingGlyph = 4, VariationEmbolden = 0.5f };
-        DrawString(caps, new Vector2(40, 176), "NAME", HorizontalAlignment.Left, -1, 16, PaperStyle.Ink);
-        DrawString(PaperStyle.Jost, new Vector2(W - 140, 176), $"{_name?.Text.Length ?? 0} / 40", HorizontalAlignment.Right, 100, 15, new Color(PaperStyle.Ink, 0.6f));
+        this.Write(caps, new Vector2(40, 176), "NAME", HorizontalAlignment.Left, -1, 16, PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, new Vector2(W - 140, 176), $"{_name?.Text.Length ?? 0} / 40", HorizontalAlignment.Right, 100, 15, new Color(PaperStyle.Ink, 0.6f));
         if (_error != "")
         {
             DrawRect(new Rect2(40, 254, W - 80, 3), PaperStyle.Red);
             DrawCircle(new Vector2(50, 280), 9, PaperStyle.Red);
-            DrawString(PaperStyle.Jost, new Vector2(46, 286), "!", HorizontalAlignment.Left, -1, 15, CustomizeUi.Chalk);
-            DrawString(PaperStyle.Jost, new Vector2(68, 287), _error, HorizontalAlignment.Left, W - 110, 16, PaperStyle.Red);
+            this.Write(PaperStyle.Jost, new Vector2(46, 286), "!", HorizontalAlignment.Left, -1, 15, CustomizeUi.Chalk);
+            this.Write(PaperStyle.Jost, new Vector2(68, 287), _error, HorizontalAlignment.Left, W - 110, 16, PaperStyle.Red);
         }
-        DrawString(caps, new Vector2(40, 316), "COLLECTION", HorizontalAlignment.Left, -1, 16, PaperStyle.Ink);
-        DrawString(PaperStyle.Jost, new Vector2(190, 316), "optional", HorizontalAlignment.Left, -1, 15, new Color(PaperStyle.Ink, 0.55f));
+        this.Write(caps, new Vector2(40, 316), "COLLECTION", HorizontalAlignment.Left, 144, 16, PaperStyle.Ink);
+        this.Write(PaperStyle.Jost, new Vector2(190, 316), "optional", HorizontalAlignment.Left, -1, 15, new Color(PaperStyle.Ink, 0.55f));
     }
 }

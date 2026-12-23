@@ -153,7 +153,7 @@ public partial class LoriaBox : Control
         _index = i;
         Step s = _steps[i];
         _text = "";
-        foreach (var (_, text) in s.Says) _text += text.Replace("#name", PlayerName());
+        foreach (var (_, text) in s.Says) _text += Fill(text);
         _say.Text = _text;
         _say.VisibleCharacters = 0;
         Typed = _shown = false;
@@ -162,6 +162,9 @@ public partial class LoriaBox : Control
         _loria.Restart();
         Refresh();
     }
+
+    /// <summary>"#name" becomes your name and "#key.undo" the key of that shortcut.</summary>
+    private string Fill(string text) => Shortcuts.Fill(text.Replace("#name", PlayerName()));
 
     private void End(Action then)
     {
@@ -259,7 +262,7 @@ public partial class LoriaBox : Control
         int n = 0;
         for (int i = 0; i < Current.Says.Length; i++)
         {
-            int len = Current.Says[i].Text.Replace("#name", PlayerName()).Length;
+            int len = Fill(Current.Says[i].Text).Length;
             float time = len / LettersPerSecond;
             if (t < time)
             {
@@ -429,11 +432,11 @@ public partial class LoriaBox : Control
         c.DrawColoredPolygon(tape.ToArray(), AchArt.Teal);
         for (float x = 8; x < 180; x += 19)
             c.DrawLine(new Vector2(x, 50) * u, new Vector2(x + 22, 2) * u, new Color("3C89A4"), 5 * u, true);
-        c.DrawString(AchArt.JostSpaced, new Vector2(0, 36) * u, "LORIA", HorizontalAlignment.Center, size.X, (int)(27 * u), AchArt.Snow);
+        c.Write(AchArt.JostSpaced, new Vector2(0, 36) * u, "LORIA", HorizontalAlignment.Center, size.X, (int)(27 * u), AchArt.Snow);
         c.DrawSetTransform(Vector2.Zero, 0, Vector2.One);
 
         if (_steps.Length > 2)
-            c.DrawString(PaperStyle.Jost, new Vector2(b.Position.X + (_canSkip ? 118 : 38) * u, b.End.Y - 30 * u), $"{_index + 1} of {_steps.Length}", HorizontalAlignment.Left, -1, (int)(22 * u), Muted);
+            c.Write(PaperStyle.Jost, new Vector2(b.Position.X + (_canSkip ? 118 : 38) * u, b.End.Y - 30 * u), $"{_index + 1} of {_steps.Length}", HorizontalAlignment.Left, -1, (int)(22 * u), Muted);
         if (_canSkip)
             c.DrawLine(new Vector2(b.Position.X + 46 * u, b.End.Y - 24 * u), new Vector2(b.Position.X + 90 * u, b.End.Y - 24 * u), Muted, 1.5f * u);
         if (_next.Visible)
@@ -496,23 +499,23 @@ public partial class LoriaBox : Control
         if (ev is InputEventMouseButton) AcceptEvent();
     }
 
-    /// <summary>Keys go to Loria first (the menus behind must not react): Space /
-    /// Enter / → = next, Esc = skip. Letters reach the name field.</summary>
+    /// <summary>Keys go to Loria first (the menus behind must not react): the next
+    /// line, or skip. Letters reach the name field.</summary>
     public override void _Input(InputEvent ev)
     {
-        if (!Active || ev is not InputEventKey k) return;
+        if (!Active || ev is not (InputEventKey or InputEventMouseButton)) return;
         bool typing = Typed && Current.NameField;
-        bool press = k.Pressed && !k.Echo;
-        if (k.Keycode == Key.Escape)
+        if (Shortcuts.Hit(ev, "loria.skip") || (typing && ev is InputEventKey { Keycode: Key.Escape }))
         {
             GetViewport().SetInputAsHandled();
-            if (!press || Current.NameField) return;
+            if (Current.NameField) return;
             if (Current.YesNo && !_canSkip) { if (!Typed) Finish(); Reply(false); }
             else End(_skip);
             return;
         }
         if (typing) return;
-        GetViewport().SetInputAsHandled();
-        if (press && k.Keycode is (Key.Space or Key.Enter or Key.KpEnter or Key.Right)) Advance();
+        bool next = Shortcuts.Hit(ev, "loria.next");
+        if (next || ev is InputEventKey) GetViewport().SetInputAsHandled();
+        if (next) Advance();
     }
 }

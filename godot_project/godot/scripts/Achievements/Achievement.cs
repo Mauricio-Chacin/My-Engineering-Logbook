@@ -54,6 +54,25 @@ public class Achievement
         return a;
     }
 
+    /// <summary>The story as text, for the speaker: the title, then each question that has an answer.</summary>
+    public List<string> Words()
+    {
+        var words = new List<string> { Title + "." };
+        string question = null;
+        foreach (Entry e in NotebookStore.LoadFrom(StoryJson(Book.Id))?.Entries ?? new())
+            foreach (Paragraph p in e.Paragraphs)
+            {
+                string text = p.PlainText.Trim();
+                if (text == "") continue;
+                if (Array.IndexOf(PinFlow.Headings, text) >= 0) { question = text; continue; }
+                if (question != null) words.Add(question);
+                question = null;
+                words.Add(text);
+            }
+        if (words.Count == 1) words.Add("No story was written.");
+        return words;
+    }
+
     /// <summary>Loads a picture from disk with mipmaps (it is drawn small on the board).</summary>
     public static Texture2D LoadTexture(string path)
     {

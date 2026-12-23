@@ -87,7 +87,8 @@ public partial class LoriaSprite : Control
     public override void _Process(double delta)
     {
         if (!IsVisibleInTree()) return;
-        _time += (float)delta;
+        if (Prefs.Now.Access.Still && !Talking) _time = 0.5f;          // less movement: Loria keeps the pose
+        else _time += (float)delta;
         QueueRedraw();
     }
 

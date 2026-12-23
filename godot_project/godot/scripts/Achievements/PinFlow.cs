@@ -37,7 +37,7 @@ public partial class PinFlow : Node
 
     private const int Page = 3;                  // the sheet is a lone right page: no shelf tag on it
     private static readonly Rect2 PaperRect = new(320, 150, 640, 640 * 980f / 700f);
-    private static readonly string[] Headings = { "What is it?", "What did you learn?", "Problems you overcame", "Anything else?" };
+    public static readonly string[] Headings = { "What is it?", "What did you learn?", "Problems you overcame", "Anything else?" };
     private static readonly string[] Hints = { "Describe the project in a few lines.", "New skills, tools, ideas…", "What broke, and how you fixed it.", "Anything you think is interesting." };
 
     private Camera3D _camera;
@@ -261,6 +261,12 @@ public partial class PinFlow : Node
         root.AddChild(_toolbar);
         _toolbar.Setup(_session, AppSettings.Load());
         _toolbar.StoryMode();
+        _toolbar.ReadRequested += () =>
+        {
+            if (Speaker.Now.Reading) { Speaker.Now.StopReading(); return; }
+            var sheet = _session;
+            Speaker.Now.Read(sheet.WordsOn(Page), () => _session == sheet && Step == 1);
+        };
         _toolbar.PictureRequested += () => OpenPictureDialog("Insert a picture", InsertPicture);
         _toolbar.StickerImportRequested += () => OpenPictureDialog("Add a sticker (saved for later)", path =>
         {
@@ -297,12 +303,14 @@ public partial class PinFlow : Node
         root.AddChild(_back);
         _later = new FlowButton
         {
-            Text = "Esc   finish later (the padlock on the shelf picks it up again)", Font = PaperStyle.Jost, FontSize = 17,
+            Font = PaperStyle.Jost, FontSize = 17,
             Bg = new Color(0, 0, 0, 0), BgHover = new Color(1, 1, 1, 0.25f), Border = 0, ShadowOffset = Vector2.Zero,
             Position = new Vector2(1240, 1030), Size = new Vector2(640, 36),
         };
         _later.Pressed += FinishLater;
         root.AddChild(_later);
+        ShowKeys();
+        Prefs.Changed += ShowKeys;
         _note = new Label { Position = new Vector2(1250, 970), Size = new Vector2(620, 40), HorizontalAlignment = HorizontalAlignment.Right };
         _note.AddThemeFontOverride("font", AchArt.Hand);
         _note.AddThemeFontSizeOverride("font_size", 24);
@@ -442,10 +450,16 @@ public partial class PinFlow : Node
         _pointerDown = _selecting = false;
     }
 
+    private void ShowKeys()
+    {
+        _later.Text = $"{Shortcuts.Label("back")}   finish later (the padlock on the shelf picks it up again)";
+        _later.QueueRedraw();
+    }
+
     public override void _UnhandledInput(InputEvent ev)
     {
-        if (!IsOpen || ev is not InputEventKey { Pressed: true } k) return;
-        if (k.Keycode == Key.Escape)
+        if (!IsOpen || !ev.IsPressed()) return;
+        if (Shortcuts.Hit(ev, "back"))
         {
             if (_toolbar.AnyMenuOpen()) _toolbar.CloseMenus();
             else FinishLater();
@@ -453,46 +467,14 @@ public partial class PinFlow : Node
             return;
         }
         if (Step != 1 || _busy) return;
-        HandleKey(k);
+        HandleKey(ev);
         GetViewport().SetInputAsHandled();
     }
 
     /// <summary>Typing on the sheet (the same keys as the logbook).</summary>
-    public void HandleKey(InputEventKey k)
+    public void HandleKey(InputEvent ev)
     {
-        bool shift = k.ShiftPressed, ctrl = k.CtrlPressed || k.MetaPressed;
-        var ed = _session.Text;
-        if (ctrl && (k.Keycode == Key.Y || (k.Keycode == Key.Z && shift))) { _session.Redo(); return; }
-        if (ctrl && k.Keycode == Key.Z) { _session.Undo(); return; }
-        if (_session.Items.Current == Tool.Select && k.Keycode is Key.Delete or Key.Backspace) { _session.Items.DeleteSelected(); return; }
-        if (ctrl && k.Keycode is Key.B or Key.I or Key.U)
-        {
-            _session.Items.Current = Tool.Text;
-            if (k.Keycode == Key.B) ed.ApplyStyle(s => s with { Bold = !s.Bold });
-            if (k.Keycode == Key.I) ed.ApplyStyle(s => s with { Italic = !s.Italic });
-            if (k.Keycode == Key.U) ed.ApplyStyle(s => s with { Underline = !s.Underline });
-            _toolbar.Refresh();
-            return;
-        }
-        if (_session.Items.Current != Tool.Text) return;
-        bool added = false;
-        switch (k.Keycode)
-        {
-            case Key.Left: ed.MoveLeft(shift); break;
-            case Key.Right: ed.MoveRight(shift); break;
-            case Key.Up: ed.MoveVertical(-1, shift); break;
-            case Key.Down: ed.MoveVertical(1, shift); break;
-            case Key.Home: ed.MoveLineEdge(false, shift); break;
-            case Key.End: ed.MoveLineEdge(true, shift); break;
-            case Key.Backspace: ed.Backspace(); break;
-            case Key.Delete: ed.DeleteForward(); break;
-            case Key.Enter or Key.KpEnter: ed.NewParagraph(); added = true; break;
-            case Key.A when ctrl: ed.SelectAll(); break;
-            default:
-                if (!ctrl && k.Unicode >= 32) { ed.Insert(char.ConvertFromUtf32((int)k.Unicode)); added = true; }
-                break;
-        }
-        if (added && !CheckFits()) ed.Backspace();          // the story fits on one sheet
+        if (WritingKeys.Use(_session, _toolbar, ev) == WritingKeys.Did.AddedText && !CheckFits()) _session.Text.Backspace();   // the story fits on one sheet
     }
 
     /// <summary>Types text (used by the demo / tests).</summary>
@@ -687,7 +669,7 @@ public partial class PinFlow : Node
         private void Note(Vector2 p, string text, float rot)
         {
             DrawSetTransformMatrix(new Transform2D(rot, p));
-            DrawString(AchArt.Hand, Vector2.Zero, text, HorizontalAlignment.Left, -1, 24, AchArt.Ink);
+            this.Write(AchArt.Hand, Vector2.Zero, text, HorizontalAlignment.Left, -1, 24, AchArt.Ink);
             DrawSetTransform(Vector2.Zero, 0, Vector2.One);
         }
 
@@ -707,10 +689,10 @@ public partial class PinFlow : Node
                     DrawCircle(c, 17, on ? AchArt.Red : done ? AchArt.Fern : AchArt.Paper);
                     DrawArc(c, 17, 0, Mathf.Tau, 24, AchArt.Ink, 2, true);
                     if (done) DrawPolyline(new[] { c + new Vector2(-7, 0), c + new Vector2(-2, 6), c + new Vector2(8, -6) }, AchArt.Snow, 3, true);
-                    else DrawString(AchArt.JostBold, c + new Vector2(-17, 7), (i + 1).ToString(), HorizontalAlignment.Center, 34, 18, on ? AchArt.Snow : AchArt.Ink);
+                    else this.Write(AchArt.JostBold, c + new Vector2(-17, 7), (i + 1).ToString(), HorizontalAlignment.Center, 34, 18, on ? AchArt.Snow : AchArt.Ink);
                 }
                 else AchArt.Pushpin(this, c, 0.6f, n == 3 ? AchArt.Gold : AchArt.Red);
-                DrawString(on ? AchArt.JostBold : PaperStyle.Jost, c + new Vector2(26, 8), names[i], HorizontalAlignment.Left, -1, 20, AchArt.Ink);
+                this.Write(on ? AchArt.JostBold : PaperStyle.Jost, c + new Vector2(26, 8), names[i], HorizontalAlignment.Left, -1, 20, AchArt.Ink);
                 if (i < 2)
                     for (float dx = 100; dx < 118; dx += 7) DrawLine(c + new Vector2(dx, 0), c + new Vector2(dx + 3, 0), AchArt.Ink, 2);
             }
@@ -767,7 +749,7 @@ public partial class PinFlow : Node
                 foreach (LaidLine l in _f._session.Text.Lines)
                     if (l.Para == i && l.Page == Page)
                     {
-                        DrawString(AchArt.JostItalic, new Vector2(l.Left + 4, l.Baseline), Hints[heading], HorizontalAlignment.Left, -1, 22, new Color("B5A58E"));
+                        this.Write(AchArt.JostItalic, new Vector2(l.Left + 4, l.Baseline), Hints[heading], HorizontalAlignment.Left, -1, 22, new Color("B5A58E"));
                         break;
                     }
                 heading = -1;
@@ -803,8 +785,8 @@ public partial class PinFlow : Node
             DrawCircle(c + new Vector2(0, 4), 26, AchArt.Pale);
             DrawArc(c + new Vector2(0, 4), 26, 0, Mathf.Tau, 32, AchArt.Ink, 4, true);
             DrawCircle(c + new Vector2(0, 4), 12, AchArt.Ink);
-            DrawString(AchArt.JostBold, new Vector2(0, c.Y + 110), "Drop a photo here", HorizontalAlignment.Center, Size.X, 34, AchArt.Ink);
-            DrawString(PaperStyle.Jost, new Vector2(0, c.Y + 150), "or click to choose one (PNG, JPG)", HorizontalAlignment.Center, Size.X, 22, AchArt.Brown);
+            this.Write(AchArt.JostBold, new Vector2(0, c.Y + 110), "Drop a photo here", HorizontalAlignment.Center, Size.X, 34, AchArt.Ink);
+            this.Write(PaperStyle.Jost, new Vector2(0, c.Y + 150), "or click to choose one (PNG, JPG)", HorizontalAlignment.Center, Size.X, 22, AchArt.Brown);
         }
     }
 
@@ -815,11 +797,11 @@ public partial class PinFlow : Node
         public override void _Draw()
         {
             AchArt.Card(this, new Rect2(Vector2.Zero, Size), AchArt.Snow, 18, 3, new Vector2(8, 10), 0.3f);
-            DrawString(PaperStyle.Abril, new Vector2(30, 52), "Fit the photo", HorizontalAlignment.Left, -1, 30, AchArt.Red);
-            DrawString(AchArt.JostSpaced, new Vector2(30, 110), "ZOOM", HorizontalAlignment.Left, -1, 16, AchArt.Brown);
-            DrawString(AchArt.JostBold, new Vector2(40, 184), "−", HorizontalAlignment.Left, -1, 24, AchArt.Ink);
-            DrawString(AchArt.JostBold, new Vector2(360, 184), "+", HorizontalAlignment.Left, -1, 24, AchArt.Ink);
-            DrawString(AchArt.JostSpaced, new Vector2(30, 232), "ROTATE", HorizontalAlignment.Left, -1, 16, AchArt.Brown);
+            this.Write(PaperStyle.Abril, new Vector2(30, 52), "Fit the photo", HorizontalAlignment.Left, -1, 30, AchArt.Red);
+            this.Write(AchArt.JostSpaced, new Vector2(30, 110), "ZOOM", HorizontalAlignment.Left, -1, 16, AchArt.Brown);
+            this.Write(AchArt.JostBold, new Vector2(40, 184), "−", HorizontalAlignment.Left, -1, 24, AchArt.Ink);
+            this.Write(AchArt.JostBold, new Vector2(360, 184), "+", HorizontalAlignment.Left, -1, 24, AchArt.Ink);
+            this.Write(AchArt.JostSpaced, new Vector2(30, 232), "ROTATE", HorizontalAlignment.Left, -1, 16, AchArt.Brown);
         }
     }
 }

@@ -196,7 +196,7 @@ public abstract partial class CustomMenu : Control
                 bool open = d.Target > 0.5f;
                 string arrow = (d.Side < 0) == open ? "‹" : "›";
                 DrawSetTransform(t.GetCenter(), d.Side < 0 ? Mathf.Pi / 2 : -Mathf.Pi / 2, Vector2.One);
-                DrawString(PaperStyle.Jost, new Vector2(-t.Size.Y / 2, 5 * s), $"{arrow}  {d.Label}", HorizontalAlignment.Center, t.Size.Y, (int)(14 * s), CustomizeUi.Chalk);
+                this.Write(PaperStyle.Jost, new Vector2(-t.Size.Y / 2, 5 * s), $"{arrow}  {d.Label}", HorizontalAlignment.Center, t.Size.Y, (int)(14 * s), CustomizeUi.Chalk);
                 DrawSetTransform(Vector2.Zero, 0, Vector2.One);
             }
         }
@@ -218,7 +218,7 @@ public abstract partial class CustomMenu : Control
 
         _title = CustomizeUi.TitleTape(Number, Title);
         AddChild(_title);
-        _esc = CustomizeUi.KeyChip("Esc", "back to hub", FireDone);
+        _esc = CustomizeUi.KeyChip("back to hub", FireDone, "back");
         AddChild(_esc);
 
         _undo = CustomizeUi.Chip("↶", () => Hub.Undo());
@@ -248,6 +248,9 @@ public abstract partial class CustomMenu : Control
     }
 
     public void FireDone() => Done?.Invoke();
+
+    /// <summary>Shortcuts of this menu only; true if this was one of them.</summary>
+    public virtual bool UseKey(InputEvent ev) => false;
 
     public override void _Process(double delta)
     {
@@ -296,8 +299,8 @@ public abstract partial class CustomMenu : Control
         if (!Narrow)
             CustomizeUi.DrawSteps(this, Step, s, new Vector2(Mat.End.X - 72 * s, Mat.Position.Y + 34 * s));
         Font f = PaperStyle.Jost;
-        DrawString(f, _undo.Position + new Vector2(0, 58 * s), "CTRL+Z", HorizontalAlignment.Center, 48 * s, (int)(10 * s), CustomizeUi.Chalk);
-        DrawString(f, _redo.Position + new Vector2(0, 58 * s), "CTRL+Y", HorizontalAlignment.Center, 48 * s, (int)(10 * s), CustomizeUi.Chalk);
+        this.Write(f, _undo.Position + new Vector2(0, 58 * s), Shortcuts.Label("undo").ToUpperInvariant(), HorizontalAlignment.Center, 48 * s, (int)(10 * s), CustomizeUi.Chalk);
+        this.Write(f, _redo.Position + new Vector2(0, 58 * s), Shortcuts.Label("redo").ToUpperInvariant(), HorizontalAlignment.Center, 48 * s, (int)(10 * s), CustomizeUi.Chalk);
         if (HasSideSwitch) DrawSideSwitch(s);
     }
 
@@ -311,7 +314,7 @@ public abstract partial class CustomMenu : Control
     private void DrawSideSwitch(float s)
     {
         Vector2 c = SideCenter;
-        DrawString(PaperStyle.Jost, c + new Vector2(-92, -30) * s, "COVER SIDE", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
+        this.Write(PaperStyle.Jost, c + new Vector2(-92, -30) * s, "COVER SIDE", HorizontalAlignment.Center, 184 * s, (int)(12 * s), CustomizeUi.Chalk);
         var track = new StyleBoxFlat { BgColor = new Color("F3E9D6"), BorderColor = PaperStyle.Ink, ShadowColor = new Color(0, 0, 0, 0.3f), ShadowOffset = new Vector2(3, 4) * s, ShadowSize = 1 };
         track.SetBorderWidthAll((int)Mathf.Max(1, 2 * s));
         track.SetCornerRadiusAll((int)(20 * s));
@@ -332,10 +335,10 @@ public abstract partial class CustomMenu : Control
             var icon = new Rect2(r.Position + new Vector2(12, 10) * s, new Vector2(12, 16) * s);
             DrawRect(icon, SideColor(i));
             DrawRect(icon, PaperStyle.Ink, false, 1.5f * s);
-            DrawString(PaperStyle.Jost, r.Position + new Vector2(28 * s, 24 * s), names[i], HorizontalAlignment.Center, r.Size.X - 32 * s, (int)(14 * s), on ? CustomizeUi.Chalk : PaperStyle.Ink);
+            this.Write(PaperStyle.Jost, r.Position + new Vector2(28 * s, 24 * s), names[i], HorizontalAlignment.Center, r.Size.X - 32 * s, (int)(14 * s), on ? CustomizeUi.Chalk : PaperStyle.Ink);
         }
         var hand = GD.Load<FontFile>("res://assets/fonts/Pacifico-Regular.ttf");
-        DrawString(hand, c + new Vector2(-92, 50) * s, "click to flip the logbook", HorizontalAlignment.Center, 184 * s, (int)(13 * s), CustomizeUi.Chalk);
+        this.Write(hand, c + new Vector2(-92, 50) * s, "click to flip the logbook", HorizontalAlignment.Center, 184 * s, (int)(13 * s), CustomizeUi.Chalk);
     }
 
     /// <summary>The color a cover side mostly shows: its paint in the middle, else its base color.</summary>

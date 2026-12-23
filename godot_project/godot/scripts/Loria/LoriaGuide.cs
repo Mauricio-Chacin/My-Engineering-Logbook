@@ -68,6 +68,16 @@ public partial class LoriaGuide : CanvasLayer
         Phone.Place(window, Box.U, narrow);
         Bubble.Place(window, Box.U, narrow);
         bool onTour = Box.Active && Box.Current.Facing != null;          // the chair turns: keep the phone
+        // switched off in the Settings menu: no phone and not a word
+        if (!Prefs.Now.Access.Loria)
+        {
+            Phone.Visible = false;
+            _ringingFor = "";
+            if (Box.Active) Box.Cancel();
+            if (Bubble.Open) Bubble.Close();
+            _arrived |= place == "room";
+            return;
+        }
         Phone.Visible = place != "" || (onTour && Phone.Visible);
 
         _still += dt;
@@ -100,6 +110,14 @@ public partial class LoriaGuide : CanvasLayer
     {
         _still = 0;
         if (ev is InputEventKey { Pressed: true }) _sinceKey = 0;
+    }
+
+    /// <summary>The "Call Loria" key (it has none until you pick one).</summary>
+    public override void _UnhandledInput(InputEvent ev)
+    {
+        if (!Shortcuts.Hit(ev, "loria.call")) return;
+        GetViewport().SetInputAsHandled();
+        Call();
     }
 
     /// <summary>The phone rings the first time a menu is open (not in the room: the tour did that).</summary>
@@ -148,7 +166,7 @@ public partial class LoriaGuide : CanvasLayer
     public void Call()
     {
         string place = _place;
-        if (place == "" || Box.Active) return;
+        if (place == "" || Box.Active || !Prefs.Now.Access.Loria) return;
         Bubble.Close();
         Box.Play(LoriaScript.Offer, null, null, yes =>
         {
@@ -163,12 +181,6 @@ public partial class LoriaGuide : CanvasLayer
         if (place == "room") { Tour(Array.Empty<Step>()); return; }
         Step[] steps = LoriaScript.TutorialOf(place);
         if (steps != null && _main.LoriaHelp is { } menu) Teach(menu, steps);
-    }
-
-    /// <summary>The Settings button: that menu does not exist yet.</summary>
-    public void SettingsSoon()
-    {
-        if (!Box.Active) Teach(_main, LoriaScript.Settings);
     }
 
     /// <summary>Plays steps that point at things in a menu. Steps the menu cannot show

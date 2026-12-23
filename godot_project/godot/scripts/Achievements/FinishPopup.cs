@@ -78,8 +78,8 @@ public partial class FinishPopup : Control
         float x = r.Position.X, y = r.Position.Y, w = r.Size.X;
         AchArt.Card(this, r, AchArt.Snow, 30, 4, new Vector2(12, 14), 0.4f);
         AchArt.Padlock(this, new Vector2(x + 110, y + 110), 1.15f);
-        DrawString(PaperStyle.Abril, new Vector2(x + 210, y + 92), "Finish this logbook?", HorizontalAlignment.Left, -1, 44, AchArt.Ink);
-        DrawString(AchArt.JostBold, new Vector2(x + 212, y + 132), _book.Name, HorizontalAlignment.Left, w - 250, 24, AchArt.Teal);
+        this.Write(PaperStyle.Abril, new Vector2(x + 210, y + 92), "Finish this logbook?", HorizontalAlignment.Left, -1, 44, AchArt.Ink, scale: S);
+        this.Write(AchArt.JostBold, new Vector2(x + 212, y + 132), _book.Name, HorizontalAlignment.Left, w - 250, 24, AchArt.Teal, scale: S);
         DrawLine(new Vector2(x + 44, y + 188), new Vector2(x + w - 44, y + 188), AchArt.Red, 2);
 
         (string kind, string text)[] rows =
@@ -107,15 +107,15 @@ public partial class FinishPopup : Control
             }
             else AchArt.Pushpin(this, c, 1.2f);
             bool no = rows[i].kind == "no";
-            DrawString(no ? AchArt.JostBold : PaperStyle.Jost, new Vector2(x + 110, ry), rows[i].text, HorizontalAlignment.Left, w - 140, 25, no ? AchArt.Red : AchArt.Ink);
+            this.Write(no ? AchArt.JostBold : PaperStyle.Jost, new Vector2(x + 110, ry), rows[i].text, HorizontalAlignment.Left, w - 140, 25, no ? AchArt.Red : AchArt.Ink, scale: S);
         }
 
         // [Esc] keep logging
         Rect2 cb = CancelButton;
         var cap = PaperStyle.Box(PaperStyle.Paper, 2, 2);
         DrawStyleBox(cap, new Rect2(cb.Position + new Vector2(0, 10), new Vector2(52, 30)));
-        DrawString(PaperStyle.Jost, cb.Position + new Vector2(0, 31), "Esc", HorizontalAlignment.Center, 52, 15, AchArt.Ink);
-        DrawString(AchArt.JostSpaced, cb.Position + new Vector2(64, 32), "keep logging", HorizontalAlignment.Left, -1, 18, _hoverCancel ? AchArt.Ink : AchArt.Brown);
+        this.Write(PaperStyle.Jost, cb.Position + new Vector2(0, 31), Shortcuts.Label("back"), HorizontalAlignment.Center, 52, 15, AchArt.Ink, scale: S);
+        this.Write(AchArt.JostSpaced, cb.Position + new Vector2(64, 32), "keep logging", HorizontalAlignment.Left, -1, 18, _hoverCancel ? AchArt.Ink : AchArt.Brown, scale: S);
 
         // LOCK & CONTINUE (brass)
         Rect2 lb = LockButton;
@@ -124,7 +124,7 @@ public partial class FinishPopup : Control
         DrawStyleBox(sh, new Rect2(lb.Position + new Vector2(4, 8), lb.Size));
         AchArt.BrassBox(this, lb, 14, 3);
         if (_hoverLock) DrawRect(lb.Grow(-4), new Color(1, 1, 1, 0.15f));
-        DrawString(AchArt.JostSpaced, lb.Position + new Vector2(0, 47), "LOCK & CONTINUE", HorizontalAlignment.Center, lb.Size.X, 23, AchArt.Ink);
+        this.Write(AchArt.JostSpaced, lb.Position + new Vector2(0, 47), "LOCK & CONTINUE", HorizontalAlignment.Center, lb.Size.X, 23, AchArt.Ink, scale: S);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 }

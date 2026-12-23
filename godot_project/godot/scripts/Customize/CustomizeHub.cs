@@ -264,22 +264,26 @@ public partial class CustomizeHub : Node
     }
 
     // ---------------------------------------------------------- keyboard
-    public override void _UnhandledKeyInput(InputEvent ev)
+    public override void _UnhandledInput(InputEvent ev)
     {
-        if (ev is not InputEventKey { Pressed: true } k || !IsOpen) return;
+        if (UseKey(ev)) GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>The shortcuts of the mat and its menus; true if this was one of them.</summary>
+    public bool UseKey(InputEvent ev)
+    {
+        if (!IsOpen) return false;
         if (_menu != null)
         {
-            if (k.Keycode == Key.Escape) CloseMenu();                       // Esc keeps the changes, like DONE
-            else if (k.CtrlPressed && k.Keycode == Key.Z && !k.ShiftPressed) Undo();
-            else if (k.CtrlPressed && (k.Keycode == Key.Y || (k.Keycode == Key.Z && k.ShiftPressed))) Redo();
-            else return;
-            GetViewport().SetInputAsHandled();
+            if (Shortcuts.Hit(ev, "back")) CloseMenu();                     // keeps the changes, like DONE
+            else if (Shortcuts.Hit(ev, "undo", true)) Undo();
+            else if (Shortcuts.Hit(ev, "redo", true)) Redo();
+            else return _menu.UseKey(ev);
+            return true;
         }
-        else if (k.Keycode == Key.Escape && _layer.Visible)
-        {
-            Close();                                                        // hub: back to the desk
-            GetViewport().SetInputAsHandled();
-        }
+        if (!_layer.Visible || !Shortcuts.Hit(ev, "back")) return false;
+        Close();                                                            // hub: back to the desk
+        return true;
     }
 
     // ------------------------------------------------- narrow windows (split screen)

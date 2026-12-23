@@ -407,18 +407,25 @@ public partial class BookshelfScreen : Node
         _camMove.TweenCallback(Callable.From(() => { _layer.Visible = true; _overlay.Appear(); _overlay.Flash(id); }));
     }
 
-    public override void _UnhandledKeyInput(InputEvent ev)
+    public override void _UnhandledInput(InputEvent ev)
     {
-        if (!IsOpen || ev is not InputEventKey { Pressed: true, Echo: false } k) return;
+        if (UseKey(ev)) GetViewport().SetInputAsHandled();
+    }
+
+    /// <summary>The shortcuts of the bookshelf; true if this was one of them.</summary>
+    public bool UseKey(InputEvent ev)
+    {
+        if (!IsOpen) return false;
+        bool back = Shortcuts.Hit(ev, "back");
         if (_overlay.PopupOpen)
         {
-            if (k.Keycode == Key.Escape) { _overlay.ClosePopup(); GetViewport().SetInputAsHandled(); }
-            return;
+            if (back) _overlay.ClosePopup();
+            return back;
         }
-        if (k.Keycode is Key.A or Key.Escape)
-        {
-            GetViewport().SetInputAsHandled();
-            Close();
-        }
+        if (back || Shortcuts.Hit(ev, "left")) Close();
+        else if (Shortcuts.Hit(ev, "row.up", true)) GoToRow(Row - 1);
+        else if (Shortcuts.Hit(ev, "row.down", true)) GoToRow(Row + 1);
+        else return false;
+        return true;
     }
 }

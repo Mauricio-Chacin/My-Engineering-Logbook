@@ -118,6 +118,12 @@ def icons(out):
     d.ellipse(P((14, 14), (62, 62)), outline=INK, width=7 * S)
     line(d, [(56, 56), (82, 82)], 10); line(d, [(28, 38), (48, 38)], 5); line(d, [(38, 28), (38, 48)], 5)
     done(im, f"{out}/zoom.png")
+    # speaker: read out loud
+    im, d = canvas()
+    d.polygon(P((14, 38), (28, 38), (48, 20), (48, 76), (28, 58), (14, 58)), fill=INK)
+    line(d, [(14, 38), (28, 38), (48, 20), (48, 76), (28, 58), (14, 58), (14, 38)], 4)
+    d.arc([42 * S, 34 * S, 66 * S, 62 * S], -60, 60, fill=INK, width=6 * S)
+    d.arc([42 * S, 20 * S, 84 * S, 76 * S], -55, 55, fill=INK, width=6 * S); done(im, f"{out}/speaker.png")
     # chevron (dropdown marker) and page arrows
     im, d = canvas(); d.polygon(P((24, 36), (72, 36), (48, 64)), fill=INK); done(im, f"{out}/chevron.png")
 

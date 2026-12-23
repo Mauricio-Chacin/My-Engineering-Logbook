@@ -79,19 +79,19 @@ public partial class DeletePopup : Control
 
         TrashCan(this, new Vector2(92, 98), 1.5f, AchArt.Red);
         float x = 166, w = CardSize.X - x - 40;
-        DrawString(PaperStyle.Abril, new Vector2(x, 88), "Delete this logbook?", HorizontalAlignment.Left, -1, 42, AchArt.Ink);
-        DrawString(AchArt.JostBold, new Vector2(x + 2, 132), _book.Name, HorizontalAlignment.Left, w, 26, AchArt.Teal);
+        this.Write(PaperStyle.Abril, new Vector2(x, 88), "Delete this logbook?", HorizontalAlignment.Left, -1, 42, AchArt.Ink, scale: S);
+        this.Write(AchArt.JostBold, new Vector2(x + 2, 132), _book.Name, HorizontalAlignment.Left, w, 26, AchArt.Teal, scale: S);
         string loss = _book.Pinned ? "Its pages and its pin on your board go with it." : "All of its pages go with it.";
-        DrawString(PaperStyle.Jost, new Vector2(x + 2, 180), loss, HorizontalAlignment.Left, w, 24, AchArt.Ink);
+        this.Write(PaperStyle.Jost, new Vector2(x + 2, 180), loss, HorizontalAlignment.Left, w, 24, AchArt.Ink, scale: S);
 
         // [Esc] keep it
         DrawStyleBox(PaperStyle.Box(PaperStyle.Paper, 2, 2), new Rect2(KeepButton.Position + new Vector2(8, 9), new Vector2(58, 36)));
-        DrawString(PaperStyle.Jost, KeepButton.Position + new Vector2(8, 34), "Esc", HorizontalAlignment.Center, 58, 19, AchArt.Ink);
-        DrawString(AchArt.JostSpaced, KeepButton.Position + new Vector2(80, 35), "keep it", HorizontalAlignment.Left, -1, 21, _hoverKeep ? AchArt.Ink : AchArt.Brown);
+        this.Write(PaperStyle.Jost, KeepButton.Position + new Vector2(8, 34), Shortcuts.Label("back"), HorizontalAlignment.Center, 58, 19, AchArt.Ink, scale: S);
+        this.Write(AchArt.JostSpaced, KeepButton.Position + new Vector2(80, 35), "keep it", HorizontalAlignment.Left, -1, 21, _hoverKeep ? AchArt.Ink : AchArt.Brown, scale: S);
 
         // DELETE
         AchArt.Card(this, DeleteButton, _hoverDelete ? AchArt.Coral : AchArt.Red, 14, 3, new Vector2(4, 7), 1f);
-        DrawString(AchArt.JostSpaced, DeleteButton.Position + new Vector2(0, 44), "DELETE", HorizontalAlignment.Center, DeleteButton.Size.X, 25, AchArt.Snow);
+        this.Write(AchArt.JostSpaced, DeleteButton.Position + new Vector2(0, 44), "DELETE", HorizontalAlignment.Center, DeleteButton.Size.X, 25, AchArt.Snow, scale: S);
         DrawSetTransform(Vector2.Zero, 0, Vector2.One);
     }
 
