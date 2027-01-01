@@ -11,9 +11,12 @@ public class ShelfBook
 {
     public string Id { get; set; } = "";          // folder name under user://logbooks, e.g. "001"
     public int Tag { get; set; }                    // Tag No., unique and never reused
+    public string SyncId { get; set; } = "";       // the same on all your computers ("" = never synced)
     public string Name { get; set; } = "";         // e.g. "ELEC 342 · Digital Systems"
     public string Collection { get; set; } = "";   // collection name, "" = none
     public bool Favorite { get; set; }
+    /// <summary>Tagged "frequent": it can lie in the small stack on the desk.</summary>
+    public bool Frequent { get; set; }
     public DateTime Created { get; set; } = DateTime.Now;
     /// <summary>Finished with the padlock DONE button: read only, forever.</summary>
     public bool Locked { get; set; }

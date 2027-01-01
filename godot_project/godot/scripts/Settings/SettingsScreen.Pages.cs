@@ -246,6 +246,8 @@ public partial class SettingsScreen
         Row("Color blind mode", "Pick the color you mix up.", Choices(A.Colors, new[] { (ColorHelp.Off, "Off"), (ColorHelp.Red, "Red"), (ColorHelp.Green, "Green"), (ColorHelp.Blue, "Blue") },
             v => Change(() => A.Colors = v, "colors"), "Color blind mode"));
         Row("Smallest text", "The small letters of the menus grow to this size.", Slider(A.TextSize, AccessPrefs.NormalText, 30, 3, v => $"{v:0}", v => Change(() => A.TextSize = (int)v, "text"), "Smallest text"));
+        Row("Typo helper", Logbook.Text.Typos.Supported ? "A red line under English words that look wrong. Click the word to fix it." : "Only on Windows for now.",
+            Switch(A.Typos, v => Change(() => A.Typos = v), "Typo helper"));
         Row("Less movement", "The camera jumps, nothing wiggles.", Switch(A.Still, v => Change(() => A.Still = v, v ? "still" : "calm"), "Less movement"));
         Row("Simple letters", "One plain font in all the menus.", Switch(A.Plain, v => Change(() => A.Plain = v, "calm"), "Simple letters"));
         Row("High contrast", "White paper, darker letters, stronger colors.", Switch(A.Contrast, v => Change(() => A.Contrast = v, "calm"), "High contrast"));

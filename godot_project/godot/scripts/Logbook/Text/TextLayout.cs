@@ -23,7 +23,8 @@ public class LaidLine
     public int Page;             // absolute page number
     public float Top, Height, Baseline;
     public float Left;           // x of the first character
-    public bool Bullet;          // draw a list bullet before this line
+    public string Mark;          // drawn before the line in a list: Bullet or "3." (null = nothing)
+    public TextStyle MarkStyle;
     public bool LastOfParagraph;
     public List<Glyph> Glyphs = new();
 
@@ -52,7 +53,11 @@ public class LaidLine
 /// </summary>
 public static class TextLayout
 {
-    private const float ListIndent = 26f;
+    public const string Bullet = "•";
+    public const float MarkGap = 8f;           // between a number and its line
+    private const float ListIndent = 26f, NumberIndent = 36f;
+    private const float TabStop = 60f;         // Tab goes to the next multiple of this
+    public static bool IsSpace(string ch) => ch is " " or "\t";
     private static readonly Dictionary<(Font, int, string), float> AdvanceCache = new();
 
     public static float Advance(TextStyle s, string ch)
@@ -78,13 +83,15 @@ public static class TextLayout
         var lines = new List<LaidLine>();
         int page = entry.FirstPage;
         float y = PageGeometry.TextTop(page);
+        int number = 0;                        // of the numbered list we are in
 
         for (int p = 0; p < entry.Paragraphs.Count; p++)
         {
             Paragraph para = entry.Paragraphs[p];
             List<Glyph> glyphs = Measure(para, out int maxSize);
             float h = LineHeightFor(maxSize);
-            float indent = para.Kind == BlockKind.List ? ListIndent : 0f;
+            float indent = para.Kind switch { BlockKind.List => ListIndent, BlockKind.Numbered => NumberIndent, _ => 0f };
+            number = para.Kind == BlockKind.Numbered ? number + 1 : 0;
 
             int start = 0;
             bool first = true;
@@ -109,7 +116,8 @@ public static class TextLayout
                     Para = p, Page = page, Top = y, Height = h, Baseline = y + h - 7f,
                     Start = start < glyphs.Count ? glyphs[start].Offset : para.Length,
                     End = end < glyphs.Count ? glyphs[end].Offset : para.Length,
-                    Bullet = first && para.Kind == BlockKind.List,
+                    Mark = !first ? null : para.Kind switch { BlockKind.List => Bullet, BlockKind.Numbered => number + ".", _ => null },
+                    MarkStyle = para.Runs[0].Style with { Highlight = null, Underline = false },
                     LastOfParagraph = end >= glyphs.Count,
                 };
                 Place(line, glyphs, start, end, lineLeft, lineWidth, para.Align);
@@ -169,13 +177,17 @@ public static class TextLayout
             foreach (char c in run.Text)
             {
                 string ch = c.ToString();
-                list.Add(new Glyph { Offset = offset++, Ch = ch, Style = run.Style, Advance = Advance(run.Style, ch) });
+                list.Add(new Glyph { Offset = offset++, Ch = ch, Style = run.Style, Advance = c == '\t' ? 0 : Advance(run.Style, ch) });
             }
         }
         if (maxSize == 0)
             maxSize = para.Runs.Count > 0 ? para.Runs[0].Style.Size : TextStyle.Default.Size;
         return list;
     }
+
+    /// <summary>Width of a character that starts at x (from the left of its line):
+    /// a tab reaches the next tab stop, so columns line up.</summary>
+    private static float WidthAt(Glyph g, float x) => g.Ch == "\t" ? (Mathf.Floor((x + 6f) / TabStop) + 1) * TabStop - x : g.Advance;
 
     /// <summary>Returns the index where the line starting at "start" must end.</summary>
     private static int Wrap(List<Glyph> g, int start, float width)
@@ -184,8 +196,8 @@ public static class TextLayout
         int lastSpace = -1;
         for (int i = start; i < g.Count; i++)
         {
-            if (g[i].Ch == " ") lastSpace = i;
-            x += g[i].Advance;
+            if (IsSpace(g[i].Ch)) lastSpace = i;
+            x += WidthAt(g[i], x);
             if (x > width && i > start)
                 return lastSpace >= start ? lastSpace + 1 : i;   // break after a space, else mid-word
         }
@@ -195,7 +207,7 @@ public static class TextLayout
     private static void Place(LaidLine line, List<Glyph> g, int start, int end, float left, float width, TextAlign align)
     {
         float used = 0;
-        for (int i = start; i < end; i++) used += g[i].Advance;
+        for (int i = start; i < end; i++) used += WidthAt(g[i], used);
         if (end > start && g[end - 1].Ch == " ") used -= g[end - 1].Advance;   // ignore trailing space
 
         float x = align switch
@@ -209,6 +221,7 @@ public static class TextLayout
         {
             Glyph gl = g[i];
             gl.X = x;
+            gl.Advance = WidthAt(gl, x - line.Left);
             x += gl.Advance;
             line.Glyphs.Add(gl);
         }

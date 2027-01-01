@@ -45,5 +45,20 @@ public static class PaperStyle
         b.MouseDefaultCursorShape = Control.CursorShape.PointingHand;
     }
 
+    /// <summary>The little texts that appear when the mouse waits on something: on paper,
+    /// and always big enough to read (a half-screen window shrinks everything else).</summary>
+    public static void Tooltips(Window window)
+    {
+        if (window.Theme == null)
+        {
+            window.Theme = new Theme();
+            window.Theme.SetStylebox("panel", "TooltipPanel", Box(new Color("FFF6E6")));
+            window.Theme.SetColor("font_color", "TooltipLabel", Ink);
+            window.Theme.SetFont("font", "TooltipLabel", Jost);
+        }
+        int size = Mathf.RoundToInt(Mathf.Max(20, Prefs.Now.Access.TextSize) * Letters.Unit(window.GetVisibleRect().Size));
+        if (window.Theme.GetFontSize("font_size", "TooltipLabel") != size) window.Theme.SetFontSize("font_size", "TooltipLabel", size);
+    }
+
     public static Texture2D Icon(string name) => GD.Load<Texture2D>($"res://assets/ui/icons/{name}.png");
 }

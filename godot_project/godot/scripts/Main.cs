@@ -153,9 +153,12 @@ public partial class Main : Node3D
 		hintLayer.AddChild(_hints);
 		_hints.TurnRight += () => { if (_state == State.Facing) Turn(1); };
 		_hints.TurnLeft += () => { if (_state == State.Facing) Turn(-1); };
+		AddDeskThings();
 		RefreshDesk();
 		AddLoria();      // the guide: phone, tutorials, first visit (scripts/Loria)
 		AddSettings();   // the laptop, and the settings at work (scripts/Settings)
+		AddSync();       // the same logbooks on all your computers (scripts/Sync)
+		AddDiscord();    // what your friends see on Discord (scripts/Discord)
 
 		if (Array.IndexOf(OS.GetCmdlineUserArgs(), "--bench") >= 0)
 			AddChild(new Dev.Bench());        // developer frame-time benchmark (see scripts/Dev)
@@ -346,6 +349,7 @@ public partial class Main : Node3D
 			foreach (PaperButton b in ButtonsOf(sp))
 				if (b.Visible) b.Disappear();
 		_hints.HideAll();
+		_stack.Listen(false);
 		var (pose, fov) = PoseOf(to);
 		// we sit on the chair: it would stand between the camera and the back door
 		var chair = GetNode<Node3D>("Room/Chair");
@@ -367,6 +371,8 @@ public partial class Main : Node3D
 		PaperButton[] bs = ButtonsOf(spot);
 		for (int i = 0; i < bs.Length; i++)
 			bs[i].Appear(i * 0.12f);   // pop in one after another
+		_stack.Listen(spot == Spot.Desk);
+		SyncNow(false);
 		_hints.Show(SpotNames[((int)spot + 3) % 4], SpotNames[((int)spot + 1) % 4], spot == Spot.Desk);
 	}
 
@@ -396,6 +402,7 @@ public partial class Main : Node3D
 		_buttons[2].SetEnabled(any && !locked, locked ? "finished logbook" : "needs a logbook");
 		GetNode<Node3D>("Room/Logbook").Visible = any;
 		_hints.FirstLaunch = Library.Instance.IsEmpty;
+		RefreshDeskThings();
 	}
 
 	/// <summary>Loads the logbook in use (Library.CurrentId) onto the desk:
@@ -471,6 +478,7 @@ public partial class Main : Node3D
 	private void OnMenuPressed(string id)
 	{
 		if (_state != State.Facing) return;
+		_stack.Listen(false);
 		if (id == "bookshelf" && _spot == Spot.Shelf)
 		{
 			_state = State.InShelf;
@@ -600,7 +608,7 @@ public partial class Main : Node3D
 		t.Parallel().TweenProperty(tag, "modulate:a", 0f, 0.2f);
 		t.Parallel().TweenProperty(bye, "modulate", Colors.White, 0.3f);
 		t.TweenInterval(0.35f);
-		t.TweenCallback(Callable.From(() => GetTree().Quit()));
+		t.TweenCallback(Callable.From(() => { Sync.SyncFolder.SendBeforeClosing(); GetTree().Quit(); }));
 	}
 
 	/// <summary>Last flush before closing. Everything already autosaves; this
@@ -613,7 +621,9 @@ public partial class Main : Node3D
 
 	public override void _Notification(int what)
 	{
-		if (what == NotificationWMCloseRequest && _state != State.Exiting) SaveAll();   // closing the window saves the same way
+		if (what != NotificationWMCloseRequest || _state == State.Exiting) return;
+		SaveAll();   // closing the window saves the same way
+		Sync.SyncFolder.SendBeforeClosing();
 	}
 
 	/// <summary>A tool on the mat was clicked (0 ruler, 1 stickers, 2 paint, 3 paper).</summary>
@@ -633,6 +643,7 @@ public partial class Main : Node3D
 	/// when closed, so in Log mode these props would poke through its pages.</summary>
 	private void ShowDeskProps(bool show)
 	{
+		_stack.Visible = show;
 		GetNode<Node3D>("Room/CuttingBoard").Visible = show;
 		GetNode<Node3D>("Room/Laptop").Visible = show;
 	}

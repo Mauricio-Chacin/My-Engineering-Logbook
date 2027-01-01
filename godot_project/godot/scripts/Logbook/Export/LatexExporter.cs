@@ -43,6 +43,9 @@ public static class LatexExporter
             sb.AppendLine("\\null\\begin{tikzpicture}[remember picture,overlay,shift={(current page.north west)},"
                         + $"x={N(Mm)}mm,y=-{N(Mm)}mm]");
             PageDecor(sb, page);
+            foreach (Item it in entry.Items)
+                if (it.Page == page && it is ShapeItem { Fill: { } fill } sh)
+                    sb.AppendLine($"\\fill[color={Rgb(new Color(fill))}] {Path2(PageCanvas.ShapeOutline(sh))} -- cycle;");
             foreach (LaidLine l in lines)
                 if (l.Page == page) TextLine(sb, l);
             foreach (Item it in entry.Items)
@@ -102,8 +105,10 @@ public static class LatexExporter
 
     private static void TextLine(StringBuilder sb, LaidLine l)
     {
-        if (l.Bullet && l.Glyphs.Count > 0)
-            sb.AppendLine($"\\fill[color={Rgb(new Color("29282A"))}] ({N(l.Left - 14)},{N(l.Baseline - l.Glyphs[0].Style.Size * 0.32f)}) circle ({N(3.2 * Mm)}mm);");
+        if (l.Mark == TextLayout.Bullet && l.Glyphs.Count > 0)
+            sb.AppendLine($"\\fill[color={Rgb(new Color("29282A"))}] ({N(l.Left - 14)},{N(l.Baseline - l.MarkStyle.Size * 0.32f)}) circle ({N(3.2 * Mm)}mm);");
+        else if (l.Mark != null && l.Glyphs.Count > 0)
+            Words(sb, l.Mark, l.MarkStyle, "east", l.Left - TextLayout.MarkGap, l.Baseline);
 
         // Words: runs of non-space glyphs with the same style, placed at the app's x.
         int i = 0;
@@ -113,7 +118,7 @@ public static class LatexExporter
             int j = i;
             var text = new StringBuilder();
             float w = 0;
-            while (j < l.Glyphs.Count && l.Glyphs[j].Style == g0.Style && (l.Glyphs[j].Ch != " " || j == i))
+            while (j < l.Glyphs.Count && l.Glyphs[j].Style == g0.Style && (!TextLayout.IsSpace(l.Glyphs[j].Ch) || j == i))
             {
                 text.Append(l.Glyphs[j].Ch);
                 w += l.Glyphs[j].Advance;
@@ -125,17 +130,20 @@ public static class LatexExporter
             // A run may start with its space; TeX drops that space, so place the
             // word where its first letter is in the app.
             string word = text.ToString();
-            float lead = g0.Ch == " " ? g0.Advance : 0;
-            if (word.Trim().Length > 0)
-            {
-                string pt = N(Pt(s.Size));
-                sb.AppendLine($"\\node[anchor=base west,inner sep=0,outer sep=0,text={Rgb(new Color(s.Color))}] at ({N(g0.X + lead)},{N(l.Baseline)}) "
-                            + $"{{\\{FontCmd(s.Face, s.Bold, s.Italic)}\\fontsize{{{pt}pt}}{{{pt}pt}}\\selectfont {Escape(word.TrimStart())}}};");
-            }
+            float lead = TextLayout.IsSpace(g0.Ch) ? g0.Advance : 0;
+            if (word.Trim().Length > 0) Words(sb, word.TrimStart(), s, "west", g0.X + lead, l.Baseline);
             if (s.Underline)
                 sb.AppendLine($"\\draw[color={Rgb(new Color(s.Color))},line width={N(1.5 * Mm)}mm] ({N(g0.X)},{N(l.Baseline + 3)}) -- ({N(g0.X + w)},{N(l.Baseline + 3)});");
             i = j;
         }
+    }
+
+    /// <summary>One piece of text with its left ("west") or right ("east") end at x.</summary>
+    private static void Words(StringBuilder sb, string text, TextStyle s, string anchor, float x, float baseline)
+    {
+        string pt = N(Pt(s.Size));
+        sb.AppendLine($"\\node[anchor=base {anchor},inner sep=0,outer sep=0,text={Rgb(new Color(s.Color))}] at ({N(x)},{N(baseline)}) "
+                    + $"{{\\{FontCmd(s.Face, s.Bold, s.Italic)}\\fontsize{{{pt}pt}}{{{pt}pt}}\\selectfont {Escape(text)}}};");
     }
 
     private static void ItemTex(StringBuilder sb, Item it, string outDir)
@@ -148,7 +156,8 @@ public static class LatexExporter
                 break;
             case LineItem l:
                 string arrow = l.Arrow ? ",-{Latex[length=3mm,width=2.4mm]}" : "";
-                sb.AppendLine($"\\draw[{pen}{arrow}] ({N(l.Ax)},{N(l.Ay)}) -- ({N(l.Bx)},{N(l.By)});");
+                string dash = l.Dashed ? $",line cap=butt,dash pattern=on {N(l.Dash * Mm)}mm off {N(l.Dash * Mm)}mm" : "";
+                sb.AppendLine($"\\draw[{pen}{dash}{arrow}] ({N(l.Ax)},{N(l.Ay)}) -- ({N(l.Bx)},{N(l.By)});");
                 break;
             case ShapeItem sh:
                 sb.AppendLine($"\\draw[{pen}] {Path2(PageCanvas.ShapeOutline(sh))};");
@@ -269,14 +278,25 @@ public static class LatexExporter
     /// <summary>Copies a file from inside the app (res://) to disk.</summary>
     private static void CopyRes(string res, string dest)
     {
-        using var f = Godot.FileAccess.Open(res, Godot.FileAccess.ModeFlags.Read);
-        if (f == null)
+        // In the editor the original file is there. An exported app only has the
+        // imported copy, so the bytes come out of the loaded resource instead.
+        if (Godot.FileAccess.FileExists(res))
         {
-            // Imported images live in .godot/imported; load and re-save them as PNG.
-            Image img = GD.Load<Texture2D>(res)?.GetImage();
-            img?.SavePng(dest);
+            File.WriteAllBytes(dest, Godot.FileAccess.GetFileAsBytes(res));
             return;
         }
-        File.WriteAllBytes(dest, f.GetBuffer((long)f.GetLength()));
+        switch (GD.Load(res))
+        {
+            case FontFile font:
+                File.WriteAllBytes(dest, font.Data);
+                break;
+            case Texture2D tex:
+                Image img = tex.GetImage();
+                if (img.IsCompressed()) img.Decompress();
+                img.SavePng(dest);
+                break;
+            default:
+                throw new FileNotFoundException("The app is missing a file it needs for the PDF: " + res);
+        }
     }
 }

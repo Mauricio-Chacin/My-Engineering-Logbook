@@ -19,6 +19,7 @@ namespace MyEngineeringLogbook.Dev;
 /// </summary>
 public class AchievementShots
 {
+    private static readonly string Photos = OS.GetEnvironment("PHOTOS") is { Length: > 0 } d ? d : "/tmp/photos";
     private readonly Node _host;
     public AchievementShots(Node host) => _host = host;
 
@@ -102,7 +103,7 @@ public class AchievementShots
         await Shot("10_write_filled", 0.6);
         flow.ContinueButton.Press();
         await Shot("11_photo_empty", 1.0);
-        flow.LoadPhoto("/tmp/photos/motor.png");
+        flow.LoadPhoto(Photos + "/motor.png");
         flow.TitleField.Text = "Motor Driver v2";
         flow.TitleField.EmitSignal(LineEdit.SignalName.TextChanged, flow.TitleField.Text);
         flow.Photo.Zoom = 1.3f;
@@ -245,7 +246,7 @@ public class AchievementShots
             a.PinnedOn = p.pinned;
             a.Save(b.Id);
             // a square crop of the sample photo (the flow normally bakes this)
-            Image img = Image.LoadFromFile($"/tmp/photos/{p.photo}.png");
+            Image img = Image.LoadFromFile($"{Photos}/{p.photo}.png");
             int side = Math.Min(img.GetWidth(), img.GetHeight());
             img = img.GetRegion(new Rect2I((img.GetWidth() - side) / 2, (img.GetHeight() - side) / 2, side, side));
             img.Resize(800, 800);

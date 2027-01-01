@@ -33,6 +33,23 @@ public static class ToonMaterials
         AlbedoColor = new Color("29282a"),
     };
 
+    public static Material Ink => OutlineMaterial;
+    /// <summary>A plain color, with shadows of the same color.</summary>
+    public static Material Of(Color color) => GetToon(new StandardMaterial3D { AlbedoColor = color }, true);
+    /// <summary>For a MultiMesh: every copy has its own color.</summary>
+    public static Material Tinted
+    {
+        get
+        {
+            if (_tinted != null) return _tinted;
+            _tinted = new ShaderMaterial { Shader = ToonShader };
+            _tinted.SetShaderParameter("mono", 1f);
+            _tinted.SetShaderParameter("tinted", 1f);
+            return _tinted;
+        }
+    }
+    private static ShaderMaterial _tinted;
+
     public static void Apply(Node root, bool mono = false)
     {
         mono |= root.IsInGroup(MonoGroup);
@@ -47,6 +64,8 @@ public static class ToonMaterials
     {
         if (mi.Mesh == null)
             return;
+        if (mi.MaterialOverride is StandardMaterial3D { ShadingMode: not BaseMaterial3D.ShadingModeEnum.Unshaded } whole)
+            mi.MaterialOverride = GetToon(whole, mono);          // it covers the materials of the mesh
 
         for (int i = 0; i < mi.Mesh.GetSurfaceCount(); i++)
         {

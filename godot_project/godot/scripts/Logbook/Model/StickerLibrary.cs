@@ -7,13 +7,13 @@ namespace MyEngineeringLogbook.Logbook.Model;
 
 /// <summary>
 /// Stickers: the ones that come with the app, plus your own. "Add sticker"
-/// copies a picture into logbook/stickers so it can be used again later.
+/// copies a picture into user://stickers so it can be used again later, in
+/// every logbook and on the covers.
 /// A sticker id is "it_works" (built in) or "my/&lt;file&gt;" (yours).
 /// </summary>
 public static class StickerLibrary
 {
-    public static readonly string[] BuiltIn = { "it_works", "tested" };
-    public static string Dir => Path.Combine(NotebookStore.Root, "stickers");
+    public static string Dir => ProjectSettings.GlobalizePath("user://stickers");
     private const float MaxSide = 140f;
     private static readonly Dictionary<string, Vector2> Sizes = new();
 
@@ -23,11 +23,26 @@ public static class StickerLibrary
     public static string PathOf(string id) =>
         IsMine(id) ? Path.Combine(Dir, id[3..]) : $"res://assets/textures/stickers/{id}.png";
 
+    /// <summary>Until version 1.0 every logbook had stickers of its own: the first time,
+    /// they are all copied to the one library (the old files stay where they are).</summary>
+    private static void CollectOld()
+    {
+        if (Directory.Exists(Dir)) return;
+        Directory.CreateDirectory(Dir);
+        foreach (Shelf.ShelfBook b in Shelf.Library.Instance.Books)
+        {
+            string old = Path.Combine(Shelf.Library.FolderOf(b.Id), "stickers");
+            if (!Directory.Exists(old)) continue;
+            foreach (string file in Directory.GetFiles(old))
+                if (!File.Exists(Path.Combine(Dir, Path.GetFileName(file)))) File.Copy(file, Path.Combine(Dir, Path.GetFileName(file)));
+        }
+    }
+
     /// <summary>Your saved stickers, oldest first.</summary>
     public static List<string> Mine()
     {
         var list = new List<string>();
-        if (!Directory.Exists(Dir)) return list;
+        CollectOld();
         var files = new List<FileInfo>(new DirectoryInfo(Dir).GetFiles());
         files.Sort((a, b) => a.CreationTimeUtc.CompareTo(b.CreationTimeUtc));
         foreach (FileInfo f in files)
@@ -38,7 +53,7 @@ public static class StickerLibrary
     /// <summary>Copies a picture into the sticker folder; returns its new id.</summary>
     public static string Import(string sourcePath)
     {
-        Directory.CreateDirectory(Dir);
+        CollectOld();
         string name = Path.GetFileNameWithoutExtension(sourcePath);
         foreach (char c in Path.GetInvalidFileNameChars()) name = name.Replace(c, '_');
         name = name.Replace(' ', '_');

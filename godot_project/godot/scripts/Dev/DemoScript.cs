@@ -79,7 +79,7 @@ public partial class DemoScript : Node
         Toolbar().OpenMenu(0);                              // MAKE menu, unfolding
         await Wait(1.5);
         Toolbar().CloseMenus();
-        Toolbar().OpenMenu(6);                              // shapes menu
+        Toolbar().OpenMenu(7);                              // shapes menu
         await Wait(1.5);
         Toolbar().CloseMenus();
 
@@ -318,7 +318,7 @@ public partial class DemoScript : Node
     private async Task TestSignIn()
     {
         if (System.Environment.GetEnvironmentVariable("LOGBOOK_GITHUB_WEB") == null) return;
-        Toolbar().OpenMenu(7);
+        Toolbar().OpenMenu(8);
         var panel = FindChild<MyEngineeringLogbook.Logbook.UI.GitPanel>(_screen);
         panel.SignIn();
         await Wait(1.5);                                     // the code is on screen now

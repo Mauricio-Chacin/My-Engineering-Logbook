@@ -51,7 +51,7 @@ public class SettingsShots
     private async Task Point(Vector2 p)
     {
         Vector2 w = InWindow(p);
-        DisplayServer.WarpMouse((Vector2I)w);        // the real mouse too: the papers of the room look at it
+        if (OS.GetEnvironment("KEEP_MOUSE") == "") DisplayServer.WarpMouse((Vector2I)w);        // the real mouse too: the papers of the room look at it
         Input.ParseInputEvent(new InputEventMouseMotion { Position = w, GlobalPosition = w });
         await Frame(); await Frame();
     }
@@ -223,7 +223,7 @@ public class SettingsShots
         await Click("Accessibility tab");
         await Click("Loria");
         await Click("Show me around");
-        for (int i = 0; i < 5; i++) { await Shot($"18_tour{i + 1}"); await Click(i < 4 ? "Next ▸" : "Got it ▸"); }
+        for (int i = 0; i < 7; i++) { await Shot($"18_tour{i + 1}"); await Click(i < 6 ? "Next ▸" : "Got it ▸"); }
         Check("tour is over", Find("Show me around") != null);
         await Leave();
         await Shot("19_desk");

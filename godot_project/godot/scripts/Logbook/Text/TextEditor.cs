@@ -50,6 +50,9 @@ public class TextEditor
         TypingStyle = StyleBefore(end);
     }
 
+    /// <summary>The caret stands after a word that is being written (so it is not marked as a typo yet).</summary>
+    public bool Typing { get; private set; }
+
     public void Relayout() => Lines = TextLayout.Layout(Entry);
 
     /// <summary>After undo/redo replaced the text: re-layout and put the caret back.</summary>
@@ -103,6 +106,7 @@ public class TextEditor
 
     private void MoveTo(TextPos pos, bool extend)
     {
+        Typing = false;
         Caret = pos;
         if (!extend) Anchor = pos;
         TypingStyle = WithPen(StyleBefore(pos), Entry.Paragraphs[pos.Para].Kind);
@@ -148,37 +152,100 @@ public class TextEditor
 
     // ---- Typing and deleting ---------------------------------------------
 
+    /// <summary>Types text at the caret. It may have several lines (a paste).</summary>
     public void Insert(string text)
     {
+        Typing = true;
         if (HasSelection) DeleteSelection();
-        Paragraph para = Entry.Paragraphs[Caret.Para];
-        int runIndex = SplitAt(para, Caret.Offset);
-        para.Runs.Insert(runIndex, new Run { Text = text, Style = TypingStyle });
+        string[] lines = text.Split('\n');
+        for (int i = 0; i < lines.Length; i++)
+        {
+            if (i > 0) BreakLine();
+            if (lines[i].Length > 0) InsertRuns(new[] { new Run { Text = lines[i], Style = TypingStyle } });
+        }
+        Commit();
+    }
+
+    /// <summary>Puts another word in the caret's paragraph, with the looks of the old one.</summary>
+    public void Replace(int start, int end, string word)
+    {
+        TextPos a = Caret with { Offset = start }, b = Caret with { Offset = end };
+        TextStyle style = StyleBefore(b);
+        DeleteRange(a, b);
+        InsertRuns(new[] { new Run { Text = word, Style = style } });
+        TypingStyle = style;
+        Typing = false;
+        Commit();
+    }
+
+    private void InsertRuns(IEnumerable<Run> runs)
+    {
+        Paragraph para = CaretParagraph;
+        int at = SplitAt(para, Caret.Offset), length = 0;
+        foreach (Run r in runs)
+        {
+            para.Runs.Insert(at++, new Run { Text = r.Text, Style = r.Style });
+            length += r.Text.Length;
+        }
         Normalize(para);
-        Caret = Anchor = Caret with { Offset = Caret.Offset + text.Length };
+        Caret = Anchor = Caret with { Offset = Caret.Offset + length };
+    }
+
+    /// <summary>A copy of the selected text with its looks (see <see cref="Paste"/>).</summary>
+    public List<Paragraph> CopySelection()
+    {
+        var copy = new List<Paragraph>();
+        TextPos a = SelStart, b = SelEnd;
+        for (int p = a.Para; p <= b.Para; p++)
+        {
+            Paragraph para = Entry.Paragraphs[p];
+            int i0 = SplitAt(para, p == a.Para ? a.Offset : 0), i1 = SplitAt(para, p == b.Para ? b.Offset : para.Length);
+            copy.Add(new Paragraph { Kind = para.Kind, Align = para.Align, Runs = para.Runs.GetRange(i0, i1 - i0).ConvertAll(r => new Run { Text = r.Text, Style = r.Style }) });
+            Normalize(para);
+        }
+        return copy;
+    }
+
+    /// <summary>Puts copied paragraphs at the caret, looking the way they were.</summary>
+    public void Paste(List<Paragraph> copied)
+    {
+        if (HasSelection) DeleteSelection();
+        for (int i = 0; i < copied.Count; i++)
+        {
+            if (i > 0) BreakLine();
+            if (CaretParagraph.Length == 0) { CaretParagraph.Kind = copied[i].Kind; CaretParagraph.Align = copied[i].Align; }
+            InsertRuns(copied[i].Runs);
+        }
+        TypingStyle = StyleBefore(Caret);
         Commit();
     }
 
     public void NewParagraph()
     {
         if (HasSelection) DeleteSelection();
+        if (CaretParagraph.Kind.IsList() && CaretParagraph.Length == 0) CaretParagraph.Kind = BlockKind.Body;     // Enter on an empty item: the list is over
+        else BreakLine();
+        Commit();
+    }
+
+    private void BreakLine()
+    {
         Paragraph para = Entry.Paragraphs[Caret.Para];
         int runIndex = SplitAt(para, Caret.Offset);
         var next = new Paragraph
         {
             // A list continues as a list; a title or subtitle is followed by body text.
-            Kind = para.Kind == BlockKind.List ? BlockKind.List : BlockKind.Body,
+            Kind = para.Kind.IsList() ? para.Kind : BlockKind.Body,
             Align = para.Align,
             Runs = para.Runs.GetRange(runIndex, para.Runs.Count - runIndex),
         };
         para.Runs.RemoveRange(runIndex, para.Runs.Count - runIndex);
-        if (para.Kind is BlockKind.Title or BlockKind.Subtitle)
+        if (para.Kind.IsHeading())
             TypingStyle = WithPen(Fonts.Preset(BlockKind.Body), BlockKind.Body);
         if (next.Runs.Count == 0) next.Runs.Add(new Run { Style = TypingStyle });
         Normalize(para);
         Entry.Paragraphs.Insert(Caret.Para + 1, next);
         Caret = Anchor = new TextPos(Caret.Para + 1, 0);
-        Commit();
     }
 
     public void Backspace()
@@ -186,10 +253,11 @@ public class TextEditor
         if (HasSelection) { DeleteSelection(); Commit(); return; }
         if (Caret.Offset > 0)
             DeleteRange(Caret with { Offset = Caret.Offset - 1 }, Caret);
+        else if (CaretParagraph.Kind.IsList())
+            CaretParagraph.Kind = BlockKind.Body;          // at the start of an item: takes its bullet or number away
         else if (Caret.Para > 0)
             DeleteRange(new TextPos(Caret.Para - 1, Entry.Paragraphs[Caret.Para - 1].Length), Caret);
-        else if (Entry.Paragraphs[0].Kind != BlockKind.Body)
-            Entry.Paragraphs[0].Kind = BlockKind.Body;     // backspace at start clears a list bullet
+        else if (CaretParagraph.Kind != BlockKind.Body) { SetKind(BlockKind.Body); return; }
         Commit();
     }
 
@@ -261,7 +329,7 @@ public class TextEditor
 
     private TextStyle WithPen(TextStyle s, BlockKind kind)
     {
-        if (PenColor != null && kind is BlockKind.Body or BlockKind.List) s = s with { Color = PenColor };
+        if (PenColor != null && !kind.IsHeading()) s = s with { Color = PenColor };
         return s with { Highlight = PenHighlight };
     }
 

@@ -19,7 +19,7 @@ public static class NotebookStore
     public static string ImagesDir => Path.Combine(Root, "images");
     private static string FilePath => Path.Combine(Root, "notebook.json");
 
-    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+    private static readonly JsonSerializerOptions Options = new() { WriteIndented = true, NewLine = "\n" };      // the same file on Windows and Linux (see Sync)
 
     public static Notebook Load() => LoadFrom(FilePath) ?? new Notebook();
 

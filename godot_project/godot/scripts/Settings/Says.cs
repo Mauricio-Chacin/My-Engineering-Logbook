@@ -28,6 +28,7 @@ namespace MyEngineeringLogbook.Shelf
             ShelfBook b = _hover.Book;
             Rect2 tag = TagRect(_shelf.SpineRect(_hover));
             if (StarRect(tag).HasPoint(m)) return b.Favorite ? "Remove from your favorites" : "Add to your favorites";
+            if (FrequentRect(tag).HasPoint(m)) return b.Frequent ? "Frequent: it can be in the stack on your desk. Click to take the tag off" : "Tag it as frequent, to have it in the stack on your desk";
             if (TrashRect(tag).HasPoint(m)) return $"Delete {b.Name}";
             if (LockRect(tag).HasPoint(m)) return b.Pinned ? "Finished, and on your board" : b.Locked ? "Pin it to your board" : $"Finish {b.Name}";
             return $"{b.Name}. {(b.Collection != "" ? $"Collection {b.Collection}. " : "")}Double click to use it";
@@ -43,14 +44,22 @@ namespace MyEngineeringLogbook.Shelf
     {
         public string SayAt(Vector2 m) => $"Collection: {(Value != "" ? Value : PickMode ? "none" : "all logbooks")}";
     }
+}
 
-    public partial class DeletePopup : ISays
+namespace MyEngineeringLogbook.Logbook.UI
+{
+    public partial class ConfirmCard : ISays
     {
         public string SayAt(Vector2 m)
         {
             Vector2 d = Design(m);
-            return DeleteButton.HasPoint(d) ? $"Delete {_book.Name} forever" : KeepButton.HasPoint(d) ? "Keep it" : $"Delete {_book.Name}? This can’t be undone";
+            return YesButton.HasPoint(d) ? $"{_yes}: {_name}" : KeepButton.HasPoint(d) ? _keep : $"{_title} {_name}. {string.Join(" ", _lines)}";
         }
+    }
+
+    public partial class PictureView : ISays
+    {
+        public string SayAt(Vector2 m) => m.DistanceTo(X) < Radius ? "Close the picture" : "A picture of your logbook";
     }
 }
 
@@ -65,6 +74,7 @@ namespace MyEngineeringLogbook.Achievements
             if (PrevArrow.HasPoint(d) && _board.HasPrev) return $"Year {_board.Year - 1}";
             if (NextArrow.HasPoint(d) && _board.HasNext) return $"Year {_board.Year + 1}";
             if (Plaque.HasPoint(d)) return $"My achievements of {_board.Year}";
+            if (_board.Canvas.HoverNote is { } note) return $"{note.Win.Text}. Small achievement of {note.Book.Name}. Click to change it";
             int i = _board.Canvas.Hover;
             return i >= 0 && i < _board.Canvas.Items.Count ? _board.Canvas.Items[i].Title : null;
         }

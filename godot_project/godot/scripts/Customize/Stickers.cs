@@ -31,6 +31,7 @@ public static class Stickers
         if (StickerLibrary.IsMine(id))
         {
             Image img = Image.LoadFromFile(StickerLibrary.PathOf(id));
+            img?.GenerateMipmaps();                  // smooth on the small buttons
             t = img == null ? null : ImageTexture.CreateFromImage(img);
         }
         else

@@ -286,3 +286,15 @@ Change things here (`scripts/Settings/`):
 A new menu that draws its own text should use `this.Write(...)` instead of `DrawString(...)`: same arguments, and the letters follow the settings.
 
 Test run: `godot -- --bench --settings=menu --spare-folder` (or `keys`, `access`, `use`, `write`, `looks`, `read`), with `--win` and `SHOTS` as above. It clicks through the real menu and prints *all good* or the problems. `--settings=speed` measures how much work each menu gives the processor. Use a spare user folder (on Linux: set `XDG_DATA_HOME`).
+
+## Version 1.1
+
+- **Writing:** numbered lists, selection over several pages, copy and paste of text and pictures, Tab columns, dashed lines, filled shapes, pen sizes, a small typo helper (English, Windows only), and a double click opens a picture.
+- **The desk:** a 3D plant that grows with the days you open the app (`Room/PlantDays.cs`, `Room/WindowPlant.cs`), a stack of up to 3 logbooks tagged "frequent", the biggest at the bottom (`Shelf/DeskStack.cs`), and the name of the logbook over the Log button.
+- **The board:** small achievements of the logbooks that are still open, on blue threads (`Achievements/BlueThreads.cs` finds free places for the notes). They are written on a note of the blue pad next to the board (`Achievements/NotePad.cs`). When the logbook is finished they become blue beads on the red thread.
+- **GitHub and PDFs:** an entry that could not be uploaded waits, and the git menu sends it later. The same menu saves the PDFs in any folder (`Logbook/Export/EntryFiles.cs`).
+- **Sync:** a tab of the Settings menu. All your computers share one folder of OneDrive, Google Drive or Dropbox; if two change the same logbook, both versions are kept. The rules are at the top of `Sync/SyncFolder.cs`.
+- **Discord:** a tab of the Settings menu, off at first. Friends see what you are doing in the app, and the name of the logbook only if you allow it (`Discord/DiscordStatus.cs`).
+- **Loria** has words for some moments of the logging menu (`LoriaScript.Moments`).
+
+Tests: `-- --bench --spare-folder --v11=NAME`, where NAME is write, help, grid, github, desk, board, loria, sync or discord (add `--win=960x1000` for split screen). They change logbooks, so only run them with a spare user folder (another `APPDATA`).

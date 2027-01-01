@@ -14,9 +14,15 @@ namespace MyEngineeringLogbook.Logbook.Model;
 // growable arrays. { get; set; } makes a field visible to the JSON saver.
 // ---------------------------------------------------------------------------
 
-public enum BlockKind { Body, Title, Subtitle, List }
+public enum BlockKind { Body, Title, Subtitle, List, Numbered }      // saved as numbers: only add at the end
 public enum FontFace { Jost, Hand, Abril }
 public enum TextAlign { Left, Center, Right }
+
+public static class BlockKinds
+{
+    public static bool IsList(this BlockKind k) => k is BlockKind.List or BlockKind.Numbered;
+    public static bool IsHeading(this BlockKind k) => k is BlockKind.Title or BlockKind.Subtitle;
+}
 
 /// <summary>How a piece of text looks. Value type: copying it copies everything.</summary>
 public record struct TextStyle
@@ -146,6 +152,9 @@ public class LineItem : Item
     public float Bx { get; set; }
     public float By { get; set; }
     public bool Arrow { get; set; }
+    public bool Dashed { get; set; }
+    /// <summary>Length of each dash (and of the gaps), on screen and in the PDF.</summary>
+    [JsonIgnore] public float Dash => 6 + 2 * Width;
 
     [JsonIgnore] public Vector2 A { get => new(Ax, Ay); set { Ax = value.X; Ay = value.Y; } }
     [JsonIgnore] public Vector2 B { get => new(Bx, By); set { Bx = value.X; By = value.Y; } }
@@ -173,7 +182,12 @@ public abstract class BoxItem : Item
     public override void Scale(Vector2 o, float k) { Rect = new Rect2(o + (Rect.Position - o) * k, Rect.Size * k); }
 }
 
-public class ShapeItem : BoxItem { public ShapeKind Shape { get; set; } }
+public class ShapeItem : BoxItem
+{
+    public ShapeKind Shape { get; set; }
+    /// <summary>Color inside the shape (null = empty). It lies under the text, like a highlighter.</summary>
+    public string Fill { get; set; }
+}
 
 /// <summary>A picture. File is the name inside the notebook's images folder.</summary>
 public class ImageItem : BoxItem { public string File { get; set; } = ""; }
@@ -193,6 +207,9 @@ public class Entry
     public int PageCount { get; set; } = 1;
     /// <summary>Done was pressed: read-only from now on.</summary>
     public bool Sealed { get; set; }
+    /// <summary>Where its PDF is on GitHub. "" = it still has to go there;
+    /// null = sealed before version 1.1, so nobody wrote it down.</summary>
+    public string Uploaded { get; set; }
     public List<Paragraph> Paragraphs { get; set; } = new() { new Paragraph() };
     public List<Item> Items { get; set; } = new();
 

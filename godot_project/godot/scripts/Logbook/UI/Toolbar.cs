@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Godot;
+using MyEngineeringLogbook.Customize;
 using MyEngineeringLogbook.Logbook.Export;
 using MyEngineeringLogbook.Logbook.Model;
 using MyEngineeringLogbook.Logbook.Pages;
@@ -22,6 +24,10 @@ public partial class Toolbar : Control
     public event Action StickerImportRequested;
     public event Action ZoomRequested;
     public event Action ReadRequested;
+    /// <summary>A menu opened (its number, as in <see cref="OpenMenu"/>).</summary>
+    public event Action<int> MenuOpened;
+    public event Action UploadRequested;
+    public event Action SaveFilesRequested;
 
     private LogbookSession _s;
     private AppSettings _settings;
@@ -45,11 +51,17 @@ public partial class Toolbar : Control
 
     public string HighlightPaletteFirst() => HighlightPalette[0];
 
+    private static readonly (string Name, float Width)[] PenSizes = { ("Fine", 1.5f), ("Normal", 3f), ("Thick", 6f), ("Marker", 12f) };
+
     private static readonly string[] Palette =
         { "#29282A", "#A93A38", "#CE6B59", "#D97688", "#2F7690", "#3C89A4", "#3A5849", "#9CA372", "#A68577", "#F3D46B" };
 
     /// <summary>Another logbook was opened: the buttons now act on its session.</summary>
-    public void SetSession(LogbookSession session) => _s = session;
+    public void SetSession(LogbookSession session)
+    {
+        _s = session;
+        Refresh();
+    }
 
     public void Setup(LogbookSession session, AppSettings settings)
     {
@@ -80,6 +92,7 @@ public partial class Toolbar : Control
             m.AddOption("Title", () => _s.Text.MakeNext(BlockKind.Title), () => _s.Text.CaretParagraph.Kind == BlockKind.Title, PaperStyle.Abril, 28);
             m.AddOption("Subtitle", () => _s.Text.MakeNext(BlockKind.Subtitle), () => _s.Text.CaretParagraph.Kind == BlockKind.Subtitle, GD.Load<FontFile>(Fonts.Files[FontFace.Hand]), 22);
             m.AddOption("•  List", () => _s.Text.MakeNext(BlockKind.List), () => _s.Text.CaretParagraph.Kind == BlockKind.List);
+            m.AddOption("1.  Numbered list", () => _s.Text.MakeNext(BlockKind.Numbered), () => _s.Text.CaretParagraph.Kind == BlockKind.Numbered);
             m.AddOption("Regular text", () => _s.Text.MakeNext(BlockKind.Body), () => _s.Text.CaretParagraph.Kind == BlockKind.Body);
         });
 
@@ -116,11 +129,11 @@ public partial class Toolbar : Control
         Button color = Chip(row, null, "text_color");
         _colorSwatch = Swatch(color);
         color.TooltipText = "Text color (stays until you change it)";
-        color.Pressed += () => PickColor(color, _s.Text.TypingStyle.Color, c => { _s.Items.Current = Tool.Text; _s.Text.SetColor(c); }, false, Palette);
+        color.Pressed += () => PickColor(color, _s.Text.TypingStyle.Color, c => { _s.Items.Current = Tool.Text; _s.Text.SetColor(c); }, null, Palette);
         Button hl = Chip(row, null, "highlight");
         _highlightSwatch = Swatch(hl);
         hl.TooltipText = "Highlight (stays until you pick \"No highlight\")";
-        hl.Pressed += () => PickColor(hl, _s.Text.TypingStyle.Highlight ?? HighlightPalette[0], c => { _s.Items.Current = Tool.Text; _s.Text.SetHighlight(c); }, true, HighlightPalette);
+        hl.Pressed += () => PickColor(hl, _s.Text.TypingStyle.Highlight ?? HighlightPalette[0], c => { _s.Items.Current = Tool.Text; _s.Text.SetHighlight(c); }, "No highlight", HighlightPalette);
 
         // Align
         Button align = Chip(row, null, "align_left");
@@ -136,7 +149,15 @@ public partial class Toolbar : Control
         Button pic = Chip(row, null, "picture");
         _picture = pic;
         pic.Pressed += () => PictureRequested?.Invoke();
-        ToolChip(row, Tool.Draw, "draw");
+        Button draw = ToolChip(row, Tool.Draw, "draw", toggles: false);
+        Menu(draw, m =>
+        {
+            foreach (var (name, width) in PenSizes)
+            {
+                Button b = m.AddOption(name, () => UseTool(Tool.Draw, () => _s.Items.PenWidth = width), () => _s.Items.PenWidth == width);
+                b.Draw += () => b.DrawLine(new Vector2(150, b.Size.Y / 2), new Vector2(b.Size.X - 30, b.Size.Y / 2), PaperStyle.Ink, width, true);
+            }
+        }, Tool.Draw, picks: true);
         Button eraser = ToolChip(row, Tool.Eraser, "eraser", toggles: false);
         Menu(eraser, m =>
         {
@@ -151,14 +172,28 @@ public partial class Toolbar : Control
         Button line = ToolChip(row, Tool.Line, "line", toggles: false);
         Menu(line, m =>
         {
-            m.AddOption("Line", () => UseTool(Tool.Line, () => _s.Items.Arrow = false));
-            m.AddOption("Arrow", () => UseTool(Tool.Line, () => _s.Items.Arrow = true));
+            foreach (var (name, arrow, dashed) in new[] { ("Line", false, false), ("Arrow", true, false), ("Dashed line", false, true), ("Dashed arrow", true, true) })
+                m.AddOption(name, () => UseTool(Tool.Line, () => (_s.Items.Arrow, _s.Items.Dashed) = (arrow, dashed)),
+                    () => _s.Items.Current == Tool.Line && _s.Items.Arrow == arrow && _s.Items.Dashed == dashed);
         }, Tool.Line);
         Button shape = ToolChip(row, Tool.Shape, "shape", toggles: false);
         Menu(shape, m =>
         {
             foreach (ShapeKind k in Enum.GetValues<ShapeKind>())
                 m.AddOption(k.ToString(), () => UseTool(Tool.Shape, () => _s.Items.Shape = k), () => _s.Items.Current == Tool.Shape && _s.Items.Shape == k);
+            Button fill = null;
+            fill = m.AddOption("Color inside...", () => PickColor(shape, _s.Items.Fill ?? HighlightPalette[4], c =>
+            {
+                if (_s.Items.Selected is not ShapeItem) UseTool(Tool.Shape, () => { });
+                _s.Items.SetFill(c);
+                fill.QueueRedraw();
+            }, "Empty inside", HighlightPalette));
+            fill.Draw += () =>
+            {
+                var r = new Rect2(fill.Size.X - 64, 14, 40, fill.Size.Y - 28);
+                if (_s.Items.Fill != null) fill.DrawRect(r, new Color(_s.Items.Fill));
+                fill.DrawRect(r, PaperStyle.Ink, false, 2);
+            };
         }, Tool.Shape);
         Gap(row);
 
@@ -172,7 +207,7 @@ public partial class Toolbar : Control
 
         Button git = Chip(row, null, "git", iconRight: false);
         _git = git;
-        git.TooltipText = "GitHub";
+        git.TooltipText = "GitHub and PDFs";
         Menu(git, BuildGitMenu);
 
         var done = new DoneSeal { Position = new Vector2(1370, -18) };
@@ -230,27 +265,31 @@ public partial class Toolbar : Control
     public override void _ExitTree() => Prefs.Changed -= ShowKeys;
 
     /// <summary>
-    /// Sticker menu: built-in stickers, your saved ones (with a small preview),
-    /// and "Add sticker" which saves a picture for later.
+    /// Sticker menu: pictures of your saved stickers and of all the ones of the
+    /// Customize menu, and "Add sticker" which saves a picture for later.
     /// </summary>
     public void FillStickerMenu()
     {
         _stickerMenu.Clear();
-        _stickerMenu.AddOption("\"It works!\" seal", () => UseTool(Tool.Sticker, () => _s.Items.StickerId = "it_works"));
-        _stickerMenu.AddOption("\"Tested\" stamp", () => UseTool(Tool.Sticker, () => _s.Items.StickerId = "tested"));
-        foreach (string id in StickerLibrary.Mine())
+        var grid = new GridContainer { Columns = 4 };
+        foreach (string id in Enumerable.Range(0, Stickers.Tabs.Length).SelectMany(Stickers.InTab).Distinct())
         {
-            string label = System.IO.Path.GetFileNameWithoutExtension(id[3..]);
-            label = label.Length > 7 ? label[..^7] : label;               // drop the "_abc123" ending
-            Button b = _stickerMenu.AddOption(label.Replace('_', ' '), () => UseTool(Tool.Sticker, () => _s.Items.StickerId = id),
-                () => _s.Items.Current == Tool.Sticker && _s.Items.StickerId == id);
-            if (Image.LoadFromFile(StickerLibrary.PathOf(id)) is { } img)
-            {
-                img.Resize(72, 72, Image.Interpolation.Lanczos);
-                img.GenerateMipmaps();                 // smooth when the toolbar is scaled
-                b.Icon = ImageTexture.CreateFromImage(img);
-            }
+            if (id == Stickers.TagId || Stickers.Texture(id) is not { } picture) continue;       // the tag is only for covers
+            var b = new Button { Icon = picture, ExpandIcon = true, CustomMinimumSize = new Vector2(66, 66), IconAlignment = HorizontalAlignment.Center };
+            PaperStyle.Chip(b);
+            b.RemoveThemeColorOverride("icon_normal_color");
+            b.AddThemeConstantOverride("icon_max_width", 58);
+            b.SetMeta(Speaker.SayMeta, StickerLibrary.IsMine(id) ? "One of my stickers" : $"Sticker: {id.Replace('_', ' ')}");
+            b.Pressed += () => { UseSticker(id); CloseMenus(); };
+            grid.AddChild(b);
         }
+        int rows = Mathf.CeilToInt(grid.GetChildCount() / 4f);
+        var scroll = new ScrollContainer { CustomMinimumSize = new Vector2(292, Mathf.Min(rows, 5) * 70), HorizontalScrollMode = ScrollContainer.ScrollMode.Disabled };
+        scroll.AddChild(grid);
+        var sheet = new PanelContainer();
+        sheet.AddThemeStyleboxOverride("panel", PaperStyle.Box(PaperStyle.PaperDark));
+        sheet.AddChild(scroll);
+        _stickerMenu.AddStrip(sheet);
         _stickerMenu.AddOption("+  Add sticker from a file...", () => StickerImportRequested?.Invoke());
         _sharpFor = 0;                                 // new strips: make their text sharp too
     }
@@ -442,15 +481,17 @@ public partial class Toolbar : Control
 
     /// <summary>
     /// A chip that opens an accordion menu. If "tool" is given and that tool is
-    /// active, clicking the chip again goes back to writing instead.
+    /// active, clicking the chip again goes back to writing instead. picks = the
+    /// chip also takes the tool right away (the menu only has its sizes).
     /// </summary>
-    private void Menu(Button chip, Action<AccordionMenu> fill, Tool? tool = null)
+    private void Menu(Button chip, Action<AccordionMenu> fill, Tool? tool = null, bool picks = false)
     {
         var m = new AccordionMenu();
         _menuLayer.AddChild(m);
         fill(m);
         _menus.Add(m);
         _menuChips.Add(chip);
+        m.VisibilityChanged += () => { if (m.Visible) MenuOpened?.Invoke(_menus.IndexOf(m)); };
         chip.Pressed += () =>
         {
             bool wasOpen = m.Visible;
@@ -466,6 +507,7 @@ public partial class Toolbar : Control
             m.Position = _row.Position + chip.Position * _row.Scale + new Vector2(-4, 64 * _row.Scale.Y);
             float w = Mathf.Max(300, m.GetCombinedMinimumSize().X);
             if (m.Position.X + w > _width) m.Position = new Vector2(_width - w, m.Position.Y);   // keep on the book
+            if (picks) UseTool(tool.Value, () => _s.Items.Select(null));
             m.Open();
             Refresh();
         };
@@ -475,11 +517,13 @@ public partial class Toolbar : Control
     {
         var panel = new GitPanel();
         panel.Setup(_settings);
+        panel.UploadRequested += () => UploadRequested?.Invoke();
+        panel.SaveFilesRequested += () => SaveFilesRequested?.Invoke();
         m.AddStrip(panel);
         m.VisibilityChanged += () => { if (m.Visible) panel.OnOpened(); };
     }
 
-    private void PickColor(Control chip, string current, Action<string> apply, bool allowNone, string[] presets)
+    private void PickColor(Control chip, string current, Action<string> apply, string none, string[] presets)
     {
         CloseMenus();
         var popup = new PopupPanel();
@@ -498,12 +542,12 @@ public partial class Toolbar : Control
         picker.ColorChanged += c => { apply("#" + c.ToHtml(false)); Refresh(); };
         picker.PresetsVisible = true;
         box.AddChild(picker);
-        if (allowNone)
+        if (none != null)
         {
-            var none = new Button { Text = "No highlight" };
-            PaperStyle.Chip(none);
-            none.Pressed += () => { apply(null); Refresh(); popup.Hide(); };
-            box.AddChild(none);
+            var clear = new Button { Text = none };
+            PaperStyle.Chip(clear);
+            clear.Pressed += () => { apply(null); Refresh(); popup.Hide(); };
+            box.AddChild(clear);
         }
         ColorWords.Help(popup, box, picker);
         popup.AddChild(box);

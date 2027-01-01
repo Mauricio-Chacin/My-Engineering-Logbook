@@ -17,7 +17,8 @@ public class ItemTools
 {
     public Tool Current = Tool.Text;
     public ShapeKind Shape = ShapeKind.Rectangle;
-    public bool Arrow;
+    public bool Arrow, Dashed;
+    public string Fill;                       // color inside new shapes (null = none)
     public string StickerId = "it_works";
     public string Color = "#29282A";
     public float PenWidth = 3f;
@@ -60,10 +61,10 @@ public class ItemTools
                 Preview = s;
                 break;
             case Tool.Line:
-                Preview = new LineItem { Page = page, Color = Color, Width = PenWidth, A = p, B = p, Arrow = Arrow };
+                Preview = new LineItem { Page = page, Color = Color, Width = PenWidth, A = p, B = p, Arrow = Arrow, Dashed = Dashed };
                 break;
             case Tool.Shape:
-                Preview = new ShapeItem { Page = page, Color = Color, Width = PenWidth, Shape = Shape, Rect = new Rect2(p, Vector2.Zero) };
+                Preview = new ShapeItem { Page = page, Color = Color, Width = PenWidth, Shape = Shape, Fill = Fill, Rect = new Rect2(p, Vector2.Zero) };
                 break;
             case Tool.Sticker:
                 var st = new StickerItem { Page = page, Id = StickerId, Rect = PageGeometry.KeepOnPage(page, new Rect2(p - StickerLibrary.SizeOf(StickerId) / 2, StickerLibrary.SizeOf(StickerId))) };
@@ -177,13 +178,27 @@ public class ItemTools
         float h = w * pixelSize.Y / Mathf.Max(1f, pixelSize.X);
         var rect = PageGeometry.KeepOnPage(page, new Rect2(PageGeometry.TextRight - w, y, w, h));
         var img = new ImageItem { Page = page, File = file, Rect = rect };
-        _entry.Items.Add(img);
+        Add(img);
+    }
+
+    /// <summary>Puts a new item on its page and picks it, ready to move.</summary>
+    public void Add(Item item)
+    {
+        _entry.Items.Add(item);
         Current = Tool.Select;
-        Selected = img;
+        Selected = item;
         Changed?.Invoke();
     }
 
-    private Item HitTest(int page, Vector2 p)
+    /// <summary>Color inside shapes: of the picked one, and of the next ones.</summary>
+    public void SetFill(string hex)
+    {
+        Fill = hex;
+        if (Selected is ShapeItem s) s.Fill = hex;
+        Changed?.Invoke();
+    }
+
+    public Item HitTest(int page, Vector2 p)
     {
         for (int i = _entry.Items.Count - 1; i >= 0; i--)     // topmost first
         {
@@ -209,8 +224,17 @@ public class ItemTools
             if (it.Page != page || !Touches(it, p)) continue;
             if (it is ImageItem or StickerItem) { _entry.Items.RemoveAt(i); continue; }
             _entry.Items.RemoveAt(i);
-            _entry.Items.InsertRange(i, CutOut(AsPolyline(it), p, it));
+            List<Item> left = CutOut(AsPolyline(it), p, it);
+            if (it is LineItem whole) left = left.ConvertAll(piece => PartOf(whole, (StrokeItem)piece));
+            _entry.Items.InsertRange(i, left);
         }
+    }
+
+    /// <summary>A piece of an erased line is a line too: it keeps its dashes, and the end keeps the arrow.</summary>
+    private static Item PartOf(LineItem whole, StrokeItem piece)
+    {
+        var pts = new List<Vector2>(piece.Points());
+        return new LineItem { Page = whole.Page, Color = whole.Color, Width = whole.Width, Dashed = whole.Dashed, A = pts[0], B = pts[^1], Arrow = whole.Arrow && pts[^1].DistanceTo(whole.B) < 1 };
     }
 
     /// <summary>The item's ink as a dense list of points (about 2 units apart).</summary>

@@ -177,7 +177,7 @@ public partial class SettingsScreen
     {
         if (ev is InputEventMouseMotion) return;
         // the left button still clicks Cancel and Remove
-        if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Left } click && _askButtons.Any(b => b.GetGlobalRect().HasPoint(_stage.GetGlobalMousePosition()))) return;
+        if (ev is InputEventMouseButton { ButtonIndex: MouseButton.Left } click && _askButtons.Any(b => b.GetGlobalRect().HasPoint(click.Position))) return;
         GetViewport().SetInputAsHandled();
         if (!ev.IsPressed() || ev.IsEcho() || Shortcuts.NameOf(ev) is not { } key) return;
         if (key == "Esc" && !Shortcuts.ById[_action].Default.Contains("Esc")) { Cancel(); return; }

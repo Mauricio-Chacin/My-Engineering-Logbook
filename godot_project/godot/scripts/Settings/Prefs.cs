@@ -38,6 +38,14 @@ public class AccessPrefs
     public bool Plain { get; set; }                      // simple letters
     public bool Contrast { get; set; }
     public bool BigPointer { get; set; }
+    public bool Typos { get; set; } = true;              // a red line under English words that look wrong
+}
+
+/// <summary>The Discord tab (see scripts/Discord). Off in a new installation.</summary>
+public class DiscordPrefs
+{
+    public bool On { get; set; }
+    public bool ShowName { get; set; }                   // the name of the logbook, for friends to see
 }
 
 /// <summary>
@@ -51,6 +59,7 @@ public class Prefs
 {
     public GraphicsPrefs Graphics { get; set; } = new();
     public AccessPrefs Access { get; set; } = new();
+    public DiscordPrefs Discord { get; set; } = new();
     /// <summary>Only the shortcuts that were changed: action, keys (see Shortcuts).</summary>
     public Dictionary<string, List<string>> Keys { get; set; } = new();
 
@@ -71,6 +80,7 @@ public class Prefs
             {
                 p.Graphics ??= new();
                 p.Access ??= new();
+                p.Discord ??= new();
                 p.Keys ??= new();
                 p.Graphics.Fps = p.Graphics.Fps == 30 ? 30 : 60;            // edited by hand? keep it usable
                 p.Access.TextSize = Mathf.Clamp(p.Access.TextSize, AccessPrefs.NormalText, 30);

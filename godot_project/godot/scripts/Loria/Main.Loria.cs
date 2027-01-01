@@ -25,6 +25,7 @@ public partial class Main : IHelp
         string[] args = OS.GetCmdlineUserArgs();
         _loria = new LoriaGuide(this) { Name = "Loria", SpeaksFirst = args.Contains("--loria") || !(args.Contains("--bench") || args.Contains("--demo")) };
         AddChild(_loria);
+        _logbook.Happened += _loria.Moment;
     }
 
     private void ShowHints() => _hints.Show(SpotNames[((int)_spot + 3) % 4], SpotNames[((int)_spot + 1) % 4], _spot == Spot.Desk);

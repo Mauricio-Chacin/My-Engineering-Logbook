@@ -56,6 +56,9 @@ public static class Shortcuts
             A("underline", "Underline", Book, "Ctrl+U"),
             A("read", "Read out loud (Speaker on)", new[] { "book", "board" }, "Ctrl+R"),
             A("all", "Select all the text", Book, "Ctrl+A"),
+            A("copy", "Copy text or a picture", Book, "Ctrl+C"),
+            A("cut", "Cut text or a picture", Book, "Ctrl+X"),
+            A("paste", "Paste text or a picture", Book, "Ctrl+V"),
             A("delete", "Delete what is selected", Book, "Delete", "Backspace"),
             A("zoom.in", "Zoom in", Book, "Wheel up"),
             A("zoom.out", "Zoom out", Book, "Wheel down"),
@@ -107,6 +110,7 @@ public static class Shortcuts
         ("Start or end of the line", new[] { "Home", "End" }),
         ("Select while moving", new[] { "Shift + arrows" }),
         ("New line and erase", new[] { "Enter", "Backspace" }),
+        ("Line up in columns", new[] { "Tab" }),
     };
 
     public static readonly Dictionary<string, Shortcut> ById = Groups.SelectMany(g => g.All.Select(s => { s.Group = g; return s; })).ToDictionary(s => s.Id);

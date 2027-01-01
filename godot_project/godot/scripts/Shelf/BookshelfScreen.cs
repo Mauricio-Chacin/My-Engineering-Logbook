@@ -130,15 +130,21 @@ public partial class BookshelfScreen : Node
 
     /// <summary>One logbook: a box in its cover color, a paper label on the spine
     /// with its name written upward (like the books in the mockup).</summary>
-    private static Node3D BookNode(ShelfBook b, LogbookLook look, Vector3 size)
+    /// <param name="lying">In the stack of the desk: its pages are seen, and the label is longer.</param>
+    public static Node3D BookNode(ShelfBook b, LogbookLook look, Vector3 size, bool lying = false)
     {
         var root = new Node3D { Name = $"Book{b.Id}" };
-        var body = new MeshInstance3D
+        var cover = new StandardMaterial3D { AlbedoColor = new Color(look.FrontColor), Roughness = 1f };
+        void Block(Vector3 box, Vector3 at, Material material) => root.AddChild(new MeshInstance3D { Mesh = new BoxMesh { Size = box }, Position = at, MaterialOverride = material });
+        if (lying)
         {
-            Mesh = new BoxMesh { Size = size },
-            MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(look.FrontColor), Roughness = 1f },
-        };
-        root.AddChild(body);
+            const float board = 0.004f, inside = 0.007f;           // the covers are a bit bigger than the pages
+            foreach (int side in new[] { -1, 1 }) Block(new Vector3(size.X, size.Y, board), new Vector3(0, 0, side * (size.Z - board) / 2), cover);
+            Block(new Vector3(board, size.Y, size.Z), new Vector3((board - size.X) / 2, 0, 0), cover);
+            Block(new Vector3(size.X - board - inside, size.Y - 2 * inside, size.Z - 2 * board), new Vector3((board - inside) / 2, 0, 0),
+                  new StandardMaterial3D { AlbedoColor = new Color("F2E6CE"), Roughness = 1f });
+        }
+        else Block(size, Vector3.Zero, cover);
         // band near the top and bottom of the spine (a little darker)
         foreach (float y in new[] { size.Y * 0.42f, -size.Y * 0.42f })
             root.AddChild(new MeshInstance3D
@@ -148,34 +154,44 @@ public partial class BookshelfScreen : Node
                 MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color(look.FrontColor).Darkened(0.35f), Roughness = 1f },
             });
         // the paper label: faces -X (the room), long side along the spine
-        float labelLen = size.Y * 0.62f, labelW = size.Z * 0.72f;
+        bool longer = lying && !b.Locked;                                      // the clasp needs its place
+        float labelLen = size.Y * (longer ? 0.76f : 0.62f), labelW = size.Z * (lying ? 0.8f : 0.72f), labelY = longer ? 0 : size.Y * 0.06f;
         Basis facing = new Basis(Vector3.Up, -Mathf.Pi / 2);                   // +Z normal -> -X
         Basis upward = facing * new Basis(Vector3.Back, Mathf.Pi / 2);        // text reads bottom to top
         var label = new MeshInstance3D
         {
             Mesh = new QuadMesh { Size = new Vector2(labelLen, labelW) },
-            Transform = new Transform3D(upward, new Vector3(-size.X / 2 - 0.002f, size.Y * 0.06f, 0)),
+            Transform = new Transform3D(upward, new Vector3(-size.X / 2 - 0.002f, labelY, 0)),
             MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("F5EAD4"), Roughness = 1f },
         };
         root.AddChild(label);
         // the name: one line if it fits, else two (and smaller)
         const float px = 0.0004f;
         int n = Math.Max(1, b.Name.Length);
+        string name = b.Name;
+
         int font = (int)Mathf.Min(54, labelLen * 0.92f / (0.56f * n * px));
-        bool wrap = font < 30;
+        if (lying)                                                           // only one line
+        {
+            const float least = 27, most = 44;
+            float WideAt1(string t) => (Logbook.UI.PaperStyle.Jost.GetStringSize(t, HorizontalAlignment.Left, -1, 100).X / 100 + t.Length * 2 / least) * px * 1.04f;
+            while (WideAt1(name) * least > labelLen * 0.94f) name = name.TrimEnd('…')[..^1].TrimEnd() + "…";
+            font = (int)Mathf.Min(most, labelLen * 0.94f / WideAt1(name));
+        }
+        bool wrap = font < 30 && !lying;
         if (wrap) font = (int)Mathf.Clamp(2 * labelLen * 0.85f / (0.56f * n * px), 16, 40);
         var text = new Label3D
         {
-            Text = b.Name, PixelSize = px, FontSize = font, OutlineSize = 0,
+            Text = name, PixelSize = px, FontSize = font, OutlineSize = 0,
             Modulate = new Color("29282A"), Shaded = false, DoubleSided = false,
             Font = new FontVariation { BaseFont = Logbook.UI.PaperStyle.Jost, VariationEmbolden = 0.7f, SpacingGlyph = 2 },
             Width = labelLen * 0.92f / px,
             AutowrapMode = wrap ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off,
-            Transform = new Transform3D(upward, new Vector3(-size.X / 2 - 0.004f, size.Y * 0.06f, 0)),
+            Transform = new Transform3D(upward, new Vector3(-size.X / 2 - 0.004f, labelY, 0)),
         };
         root.AddChild(text);
         if (b.Locked) AddClasp(root, size);
-        ToonMaterials.Apply(root);
+        ToonMaterials.Apply(root, true);
         // the paper label stays bright cream (not toon-shaded), like a real paper label
         label.MaterialOverride = new StandardMaterial3D { AlbedoColor = new Color("F2E6CE"), ShadingMode = BaseMaterial3D.ShadingModeEnum.Unshaded };
         return root;
@@ -376,6 +392,13 @@ public partial class BookshelfScreen : Node
         b.Favorite = !b.Favorite;
         Lib.Save();
         if (Sort == SortMode.Favorites) Rebuild();
+    }
+
+    /// <summary>The "frequent" tag: that logbook can lie in the stack on the desk.</summary>
+    public void ToggleFrequent(ShelfBook b)
+    {
+        b.Frequent = !b.Frequent;
+        Lib.Save();
     }
 
     /// <summary>The new-logbook tag was confirmed.</summary>

@@ -14,9 +14,11 @@ namespace MyEngineeringLogbook.Logbook.UI;
 /// </summary>
 public partial class GitPanel : PanelContainer
 {
+    public event Action UploadRequested;
+    public event Action SaveFilesRequested;
     private AppSettings _settings;
     private Label _status, _code;
-    private Button _signIn, _signOut;
+    private Button _signIn, _signOut, _upload;
     private OptionButton _repo, _branch;
     private LineEdit _folder;
     private VBoxContainer _pickers;
@@ -52,7 +54,9 @@ public partial class GitPanel : PanelContainer
         _folder.AddThemeColorOverride("font_color", PaperStyle.Ink);
         Row("FOLDER", _folder);
         _folder.TextChanged += _ => Save();
+        _upload = Btn(box, "", () => UploadRequested?.Invoke());
         _signOut = Btn(box, "Sign out", SignOut);
+        Btn(box, "Save the PDFs in a folder...", () => SaveFilesRequested?.Invoke());
         ShowState();
     }
 
@@ -60,6 +64,9 @@ public partial class GitPanel : PanelContainer
     public void OnOpened()
     {
         ShowState();
+        int waiting = _settings.GitHubReady ? EntryFiles.Waiting().Count : 0;
+        _upload.Visible = waiting > 0;
+        _upload.Text = waiting == 1 ? "Upload 1 entry that is not there yet" : $"Upload {waiting} entries that are not there yet";
         if (Signed && !_listsLoaded) LoadRepos();
     }
 
@@ -67,6 +74,7 @@ public partial class GitPanel : PanelContainer
 
     private void ShowState()
     {
+        _upload.Visible = false;
         _signIn.Visible = !Signed;
         _code.Visible = false;
         _pickers.Visible = _signOut.Visible = Signed;
@@ -94,7 +102,7 @@ public partial class GitPanel : PanelContainer
             _signIn.Visible = false;                  // nothing to press while we wait
             DisplayServer.ClipboardSet(d.UserCode);
             _status.Text = $"Your browser opens {d.VerifyUrl}. Paste this code there (it is already copied) and approve:";
-            if (!OS.GetCmdlineUserArgs().Contains("--demo")) OS.ShellOpen(d.VerifyUrl);
+            if (OS.GetEnvironment("LOGBOOK_GITHUB_WEB") == "") OS.ShellOpen(d.VerifyUrl);        // not for the pretend server of the tests
 
             _cancel = new CancellationTokenSource();
             _settings.GitHubToken = await GitHubAuth.WaitForTokenAsync(d, _cancel.Token);

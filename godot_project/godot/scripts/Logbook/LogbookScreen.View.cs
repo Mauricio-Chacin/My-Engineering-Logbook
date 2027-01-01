@@ -78,6 +78,7 @@ public partial class LogbookScreen
     private void PlaceOverlay()
     {
         if (_state != State.Editing) return;
+        _typo.Visible = false;
         Vector2 vp = Viewport;
         Rect2 shown = _view.BaseRect();
         Vector2 a = _view.BaseToScreen(shown.Position, vp);
@@ -115,16 +116,41 @@ public partial class LogbookScreen
         float windowScale = GetWindow().Size.Y / vp.Y;
         _rig.SetPagePixelSize(new Vector2(BookRig.PageWidth, BookRig.PageDepth) * ppm * windowScale);
         _rig.SetCrisp(_view.Zoom <= 2.4f);          // bigger zoom hits the texture size limit
-        _status.Position = new Vector2(a.X, b.Y + 8);
-        _hint.Position = new Vector2(a.X, b.Y + 8);
+        _notesAt = new Vector2(Mathf.Max(8, a.X), b.Y + 8);
+        PlaceNotes();
         _hint.Visible = !_status.Visible && !_view.Single;
         _readButton.Visible = _readOnly && Prefs.Now.Access.Speaker;       // a finished logbook has no toolbar
-        _readButton.Position = new Vector2((vp.X - _readButton.Size.X) / 2, Mathf.Max(8, a.Y - _readButton.Size.Y - 8));
+        _pdfButton.Visible = _readOnly;
+        float wide = _pdfButton.Size.X + (_readButton.Visible ? _readButton.Size.X + 12 : 0), up = Mathf.Max(8, a.Y - _pdfButton.Size.Y - 8);
+        _pdfButton.Position = new Vector2((vp.X - wide) / 2, up);
+        _readButton.Position = new Vector2((vp.X + wide) / 2 - _readButton.Size.X, up);
+    }
+
+    private Vector2 _notesAt;
+
+    /// <summary>The messages under the book: readable letters also in split screen, and long ones on more lines.</summary>
+    private void PlaceNotes()
+    {
+        Vector2 vp = Viewport;
+        foreach (var (note, size) in new[] { (_status, 24), (_hint, 18) })
+        {
+            int letters = Mathf.RoundToInt(size * Letters.Unit(vp));
+            note.AddThemeFontSizeOverride("font_size", letters);
+            Font font = note.GetThemeFont("font");
+            float room = vp.X - _notesAt.X - 12, border = 20;
+            Vector2 whole = font.GetMultilineStringSize(note.Text, HorizontalAlignment.Left, -1, letters);
+            bool wrap = whole.X + border > room;
+            note.ClipText = true;                    // or its old text keeps it from getting smaller
+            note.AutowrapMode = wrap ? TextServer.AutowrapMode.WordSmart : TextServer.AutowrapMode.Off;
+            if (wrap) whole = new Vector2(room - border, font.GetMultilineStringSize(note.Text, HorizontalAlignment.Left, room - border, letters, -1, TextServer.LineBreakFlag.Mandatory | TextServer.LineBreakFlag.WordBound | TextServer.LineBreakFlag.Adaptive).Y);
+            note.Size = whole + new Vector2(border, 10 + (wrap ? letters * 0.5f : 0));      // a line that does not fit whole is not drawn at all
+            note.Position = new Vector2(_notesAt.X, Mathf.Min(_notesAt.Y, vp.Y - note.Size.Y - 8));
+        }
     }
 
     // ---- Reading out loud (Speaker, in the Accessibility settings) --------------------
 
-    private Button _readButton;                        // only for a finished logbook
+    private Button _readButton, _pdfButton;            // only for a finished logbook
 
     /// <summary>Reads the open page (or both pages) out loud; again = stop.</summary>
     private void ReadOutLoud()

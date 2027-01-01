@@ -19,7 +19,7 @@ namespace MyEngineeringLogbook.Logbook;
 ///
 /// Main.cs creates it and calls Open(); it raises Closed when the user presses Esc.
 /// </summary>
-public partial class LogbookScreen : Node
+public partial class LogbookScreen : Node, IWritingDesk
 {
     public event Action Closed;
 
@@ -37,8 +37,12 @@ public partial class LogbookScreen : Node
     private Toolbar _toolbar;
     private CanvasLayer _ui;
     private CaretOverlay _caret;
+    private TypoStrip _typo;
+    private ConfirmCard _ask;
+    private PictureView _picture;
     private Label _status, _hint;
-    private Timer _blink, _autosave, _statusTimer;
+    private Timer _blink, _autosave, _statusTimer, _edge;
+    private int _edgeSide;             // selecting past the edge of the book: -1 back, +1 on
     private int _left;                 // page number shown on the left
     private bool _flipping, _selectingText, _pointerDown;
     private string _panWith;           // the button or key held down to move the page
@@ -60,6 +64,7 @@ public partial class LogbookScreen : Node
         _camera = camera;
         _rig = rig;
         _settings = AppSettings.Load();
+        _openId = Shelf.Library.Instance.CurrentId;
         _session = new LogbookSession(NotebookStore.Load());
         _session.Changed += OnSessionChanged;
         _rig.LeftCanvas.Session = _rig.RightCanvas.Session = _session;
@@ -78,7 +83,10 @@ public partial class LogbookScreen : Node
         _toolbar.StickerImportRequested += AskForSticker;
         _toolbar.DoneRequested += AskToSeal;
         _toolbar.ZoomRequested += ToggleLens;
+        _toolbar.MenuOpened += i => { if (i == 1) Happened?.Invoke("font"); else if (i == 8) Happened?.Invoke("git"); };
         _toolbar.ReadRequested += ReadOutLoud;
+        _toolbar.UploadRequested += () => { _toolbar.CloseMenus(); _ = UploadWaiting(); };
+        _toolbar.SaveFilesRequested += AskForFolder;
         _toolbar.Resized += PlaceOverlay;              // wrapped onto more rows: re-place it
 
         _status = PaperLabel(24);
@@ -88,6 +96,13 @@ public partial class LogbookScreen : Node
         _readButton = Customize.CustomizeUi.Chip("Read out loud", ReadOutLoud);
         _readButton.FocusMode = Control.FocusModeEnum.None;
         _ui.AddChild(_readButton);
+        _pdfButton = Customize.CustomizeUi.Chip("Save the PDFs in a folder...", AskForFolder);
+        _pdfButton.FocusMode = Control.FocusModeEnum.None;
+        _ui.AddChild(_pdfButton);
+        _ui.AddChild(_typo = new TypoStrip());
+        _ui.AddChild(_ask = new ConfirmCard());
+        _ui.AddChild(_picture = new PictureView());
+        Typos.Found += _rig.InvalidatePages;
 
         _blink = AddTimer(0.53, false, () =>
         {
@@ -99,6 +114,7 @@ public partial class LogbookScreen : Node
             NotebookStore.Save(_session.Notebook);
         });
         _statusTimer = AddTimer(6.0, true, () => _status.Visible = false);
+        _edge = AddTimer(0.7, false, SelectOverEdge);
 
         GetViewport().SizeChanged += OnViewportResized;
         ShowSpread(SpreadFor(_session.Text.CaretRect().page));
@@ -109,6 +125,7 @@ public partial class LogbookScreen : Node
     public void Reload()
     {
         _session.Changed -= OnSessionChanged;
+        _openId = Shelf.Library.Instance.CurrentId;
         _session = new LogbookSession(NotebookStore.Load()) { ReadOnly = _readOnly };
         _session.Changed += OnSessionChanged;
         _rig.LeftCanvas.Session = _rig.RightCanvas.Session = _session;
@@ -172,6 +189,7 @@ public partial class LogbookScreen : Node
         if (_state != State.Editing) return;
         _state = State.Moving;
         _toolbar.CloseMenus();
+        _typo.Visible = false;
         _panWith = null;
         ResetZoom();
         _cameraReadPose = _camera.GlobalTransform;     // the move back starts from here
@@ -226,6 +244,7 @@ public partial class LogbookScreen : Node
         if (_flipping || left == _left || left < Notebook.FirstEntryPage) return;
         _flipping = true;
         ResetZoom();
+        if (_session.Notebook.Entries.Find(x => x.OwnsPage(left)) is { } seen && (DateTime.Now - seen.Created).TotalDays >= 14) Happened?.Invoke("old page");
         bool forward = left > _left;
         _rig.Flip(forward, () => ShowSpread(left), () =>
         {
@@ -241,6 +260,13 @@ public partial class LogbookScreen : Node
     public override void _UnhandledInput(InputEvent e)
     {
         if (_state != State.Editing) return;
+        Curtain popup = _ask.Visible ? _ask : _picture.Visible ? _picture : null;
+        if (popup != null)
+        {
+            if (Shortcuts.Hit(e, "back")) popup.Close();
+            GetViewport().SetInputAsHandled();
+            return;
+        }
 
         // Zoom lens: the wheel zooms at the mouse; hold the right button to move the
         // view. Wide pages also slide with Shift + wheel (or a sideways wheel).
@@ -266,21 +292,19 @@ public partial class LogbookScreen : Node
 
         if (e is InputEventMouseButton { ButtonIndex: MouseButton.Left } mb)
         {
-            if (mb.Pressed) PointerPressed(mb.Position, mb.ShiftPressed);
+            if (mb.Pressed) PointerPressed(mb.Position, mb.ShiftPressed, mb.DoubleClick);
             else PointerReleased();
             GetViewport().SetInputAsHandled();
         }
         else if (e is InputEventMouseMotion mm && _pointerDown)
         {
-            if (PageAt(mm.Position, out int page, out Vector2 p) && page != _pointerPage && !_selectingText && _session.CanEdit(page))
+            if (_selectingText) { SelectTo(mm.Position); return; }
+            if (!PageAt(mm.Position, out int page, out Vector2 p)) return;
+            if (page == _pointerPage) _session.Items.PointerMove(page, p);
+            else if (_session.CanEdit(page))
             {
                 _session.Items.CarryTo(page, p);           // dragged across the spine
                 _pointerPage = page;
-            }
-            else if (PageAt(mm.Position, out page, out p) && page == _pointerPage)
-            {
-                if (_selectingText) _session.Text.PlaceAt(page, p, true);
-                else _session.Items.PointerMove(page, p);
             }
         }
         else if (e.IsPressed())
@@ -299,7 +323,7 @@ public partial class LogbookScreen : Node
         return hit;
     }
 
-    public void PointerPressed(Vector2 screen, bool shift)
+    public void PointerPressed(Vector2 screen, bool shift, bool twice = false)
     {
         _toolbar.CloseMenus();
         if (!PageAt(screen, out int page, out Vector2 p) || _flipping) return;
@@ -307,6 +331,11 @@ public partial class LogbookScreen : Node
         var canvas = page == _left ? _rig.LeftCanvas : _rig.RightCanvas;
         if (canvas.ShowBack && PageGeometry.HitsCorner(p, bottomLeft: true)) { StepPage(false); return; }
         if (canvas.ShowForward && PageGeometry.HitsCorner(p, bottomLeft: false)) { StepPage(true); return; }
+        if (twice && _session.ItemsOn(page).LastOrDefault(i => i is ImageItem img && img.Rect.HasPoint(p)) is ImageItem big)
+        {
+            _picture.Open(PageCanvas.Load(NotebookStore.ImagesDir + "/" + big.File));       // also in a sealed entry
+            return;
+        }
         if (!_session.CanEdit(page)) return;
 
         // Writing, and clicked a picture / shape / sticker: pick it up (select tool).
@@ -334,14 +363,42 @@ public partial class LogbookScreen : Node
             _session.Items.PointerDown(page, p);
     }
 
+    /// <summary>Dragging over text: the selection follows over both pages. Held past the
+    /// edge of the book (or on a folded corner) the page turns and it goes on there.</summary>
+    private void SelectTo(Vector2 screen)
+    {
+        bool onPage = PageAt(screen, out int page, out Vector2 p);
+        bool back = onPage && PageGeometry.HitsCorner(p, bottomLeft: true), next = onPage && PageGeometry.HitsCorner(p, bottomLeft: false);
+        if (onPage && !_flipping && _session.CanEdit(page)) _session.Text.PlaceAt(page, p, true);
+        int turn = next || (!onPage && screen.X > Viewport.X / 2) ? 1 : back || !onPage ? -1 : 0;
+        if (turn == _edgeSide) return;
+        _edgeSide = turn;
+        if (turn == 0) _edge.Stop(); else _edge.Start();
+    }
+
+    /// <summary>The mouse waited at the edge while selecting: show the next (or last) page.</summary>
+    private void SelectOverEdge()
+    {
+        int seen = _view.Single && _view.Side > 0 ? _left + 1 : _left;
+        int first = _edgeSide < 0 ? seen - 1 : _view.Single ? seen + 1 : _left + 2;
+        if (_flipping || first > LastReachablePage() || !_session.CanEdit(first)) return;
+        StepPage(_edgeSide > 0);
+        _session.Text.PlaceAt(first, _edgeSide > 0 ? new Vector2(PageGeometry.TextLeft, PageGeometry.TextTop(first)) : PageGeometry.Size, true);
+    }
+
     public void PointerReleased()
     {
+        _edge.Stop();
+        _edgeSide = 0;
         if (_pointerDown && !_selectingText)
         {
             _session.Items.PointerUp();
+            if (_session.ItemsOn(_pointerPage).Count(i => i is StrokeItem) >= 15) Happened?.Invoke("drawing");
             _session.Checkpoint();                     // each stroke/shape = one undo step
             _toolbar.Refresh();                        // a new shape switches to Select
         }
+        else if (_selectingText && _session.Text.CaretRect().page is var page && (page == _left || page == _left + 1))
+            _typo.ShowAtCaret(_session, p => _camera.UnprojectPosition(_rig.PageToWorld(page == _left, p)));
         _pointerDown = _selectingText = false;
     }
 
@@ -357,7 +414,22 @@ public partial class LogbookScreen : Node
         if (Shortcuts.Hit(e, "page.next", true)) { StepPage(true); return; }
         if (Prefs.Now.Access.Speaker && Shortcuts.Hit(e, "read")) { ReadOutLoud(); return; }
         if (_session.Current.Sealed || _readOnly) return;
-        if (WritingKeys.Use(_session, _toolbar, e) != WritingKeys.Did.Nothing && _session.Items.Current == Tool.Text) FollowCaret();
+        if (WritingKeys.Use(_session, _toolbar, e, this) != WritingKeys.Did.Nothing && _session.Items.Current == Tool.Text) FollowCaret();
+        Listen(e);
+    }
+
+    /// <summary>Something that Loria may have words for (LoriaScript.Moments).</summary>
+    public event Action<string> Happened;
+    private string _word = "";
+
+    /// <summary>Follows the word that is being typed; when it ends, Loria may know it.</summary>
+    private void Listen(InputEvent e)
+    {
+        if (e is not InputEventKey { Unicode: > 0 } and not InputEventKey { Keycode: Key.Enter or Key.Backspace }) return;
+        var key = (InputEventKey)e;
+        if (key.Unicode > 0 && key.Unicode < char.MaxValue && char.IsLetter((char)key.Unicode)) { if (_word.Length < 20) _word += char.ToLowerInvariant((char)key.Unicode); return; }
+        if (key.Keycode != Key.Backspace && Loria.LoriaScript.MomentOf(_word) is { } moment) Happened?.Invoke(moment);
+        _word = "";
     }
 
     /// <summary>Where the caret is on screen (for <see cref="CaretOverlay"/>): hidden while
@@ -385,6 +457,7 @@ public partial class LogbookScreen : Node
     {
         _caret.BlinkOn = true;                     // caret visible right after typing
         _blink.Start();
+        _typo.Visible = false;
         _rig.InvalidatePages();
         _toolbar.Refresh();
         _autosave.Start();
@@ -406,20 +479,17 @@ public partial class LogbookScreen : Node
         ShowStatus("Sticker saved. Click on the page to place it.");
     }
 
-    private void OpenPictureDialog(string title, Action<string> onPicked)
+    private void OpenPictureDialog(string title, Action<string> onPicked) => FilePicker.Open(this, title, FileDialog.FileModeEnum.OpenFile, onPicked, "*.png, *.jpg, *.jpeg, *.webp ; Pictures");
+
+    /// <summary>The open page where new things go: the caret's, or the first one you can write on.</summary>
+    public int InsertPage
     {
-        var dlg = new FileDialog
+        get
         {
-            FileMode = FileDialog.FileModeEnum.OpenFile,
-            Access = FileDialog.AccessEnum.Filesystem,
-            UseNativeDialog = true,
-            Title = title,
-            Filters = new[] { "*.png, *.jpg, *.jpeg, *.webp ; Pictures" },
-        };
-        dlg.FileSelected += path => { onPicked(path); dlg.QueueFree(); };
-        dlg.Canceled += dlg.QueueFree;
-        AddChild(dlg);
-        dlg.PopupCentered(new Vector2I(900, 600));
+            int page = _session.Text.CaretRect().page;
+            if (_view.Single) return _view.Side > 0 || !_session.CanEdit(_left) ? _left + 1 : _left;
+            return page >= _left && page <= _left + 1 && _session.CanEdit(page) ? page : _session.CanEdit(_left) ? _left : _left + 1;
+        }
     }
 
     public void InsertPicture(string path)
@@ -429,8 +499,7 @@ public partial class LogbookScreen : Node
         string file = NotebookStore.ImportImage(path);
         // On the caret's page (left or right), at the caret's height.
         var (caretPage, caretTop, _) = _session.Text.CaretRect();
-        int page = caretPage >= _left && caretPage <= _left + 1 && _session.CanEdit(caretPage) ? caretPage
-                 : _session.CanEdit(_left) ? _left : _left + 1;
+        int page = InsertPage;
         float y = page == caretPage ? caretTop.Y : PageGeometry.TextTop(page);
         _session.Items.AddImage(page, file, new Vector2(img.GetWidth(), img.GetHeight()), y);
         _toolbar.Refresh();
@@ -441,53 +510,11 @@ public partial class LogbookScreen : Node
     private void AskToSeal()
     {
         _toolbar.CloseMenus();
-        string git = _settings.GitHubReady ? $" and committed to {_settings.Repo} ({_settings.Branch})" : "";
-        var dlg = new ConfirmationDialog
-        {
-            Title = "Seal this entry?",
-            DialogText = $"After sealing you can still read this entry, but you can't change it.\nIt will be saved as a PDF{git}.",
-            OkButtonText = "Seal it",
-        };
-        dlg.Confirmed += () => { _ = SealAndExport(); dlg.QueueFree(); };
-        dlg.Canceled += dlg.QueueFree;
-        AddChild(dlg);
-        dlg.PopupCentered();
-    }
-
-    public async System.Threading.Tasks.Task SealAndExport()
-    {
-        Entry entry = _session.Seal();
-        NotebookStore.Save(_session.Notebook);
-        PlayStamp(entry);
-        ShowStatus("Sealed. Making the PDF...", stay: true);
-        try
-        {
-            string dir = Path.Combine(NotebookStore.Root, "export", $"entry-{entry.Id:000}");
-            string tex = LatexExporter.Export(entry, dir);
-            string pdf = await PdfCompiler.CompileAsync(tex, msg => ShowStatus(msg, stay: true));
-            if (!_settings.GitHubReady)
-            {
-                string why = _settings.GitHubToken.Length == 0 ? "Sign in to GitHub (git menu) to commit entries." : "Pick a repository in the git menu to commit entries.";
-                ShowStatus($"PDF saved: {pdf}\n{why}");
-                return;
-            }
-            ShowStatus("PDF ready. Committing to GitHub...", stay: true);
-            string name = $"{entry.Created:yyyy-MM-dd}_entry-{entry.Id:000}.pdf";
-            string repoPath = string.IsNullOrEmpty(_settings.Folder) ? name : $"{_settings.Folder}/{name}";
-            string url = await GitHubClient.CommitFileAsync(_settings, repoPath, File.ReadAllBytes(pdf),
-                $"Logbook entry {entry.Id} ({entry.Created:yyyy-MM-dd})");
-            ShowStatus($"Committed: {url}");
-        }
-        catch (Exception ex) when (ex.Message.Contains(" 401"))
-        {
-            _settings.SignOut();
-            ShowStatus("Entry sealed and PDF saved, but GitHub ended the sign-in. Sign in again (git menu).");
-        }
-        catch (Exception ex)
-        {
-            ShowStatus("Entry sealed, but export failed: " + ex.Message);
-            GD.PushError(ex.ToString());
-        }
+        Entry e = _session.Current;
+        var lines = new System.Collections.Generic.List<string> { "You can still read it, but not change it.", "It is saved as a PDF on this computer" + (_settings.GitHubReady ? " and in" : ".") };
+        if (_settings.GitHubReady) lines.Add($"{_settings.Repo} ({_settings.Branch}).");
+        _ask.Ask("Seal this entry?", $"Entry {e.Id}, {e.Created:MMMM d, yyyy}", lines.ToArray(), "not yet", "SEAL IT",
+            (c, at, scale) => StampArt.Draw(c, at, 54 * scale, PageCanvas.StampRotation, e.Id, e.Created), () => _ = SealAndExport());
     }
 
     /// <summary>The stamp animation, landing where the stamp sits on the entry's last page.</summary>
@@ -519,6 +546,7 @@ public partial class LogbookScreen : Node
         _status.Text = text;
         _status.Visible = true;
         _hint.Visible = false;
+        PlaceNotes();
         if (stay) _statusTimer.Stop(); else _statusTimer.Start();
     }
 

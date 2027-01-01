@@ -18,6 +18,12 @@ public partial class BoardOverlay : Control
 {
     private readonly BoardScreen _board;
     private Button _back, _backZoom;
+    private NotePad _pad;
+    /// <summary>The tag to write a small achievement.</summary>
+    public SmallWinTag Tag { get; private set; }
+    public bool Writing => Tag.Visible;
+    /// <summary>Small achievements go on this year's board, if there is a logbook to put them on.</summary>
+    public bool CanAdd { get; private set; }
     private Achievement _zoom;
     private float _zoomK;                     // 0..1: the reading view fading / sliding in
     private Tween _zoomTween;
@@ -48,10 +54,17 @@ public partial class BoardOverlay : Control
         _backZoom = CustomizeUi.KeyChip("back to the board", () => _board.Unzoom(), "back");
         _backZoom.Visible = false;
         AddChild(_backZoom);
+        _pad = new NotePad();
+        _pad.Pressed += () => { if (!Writing) Tag.Take(_pad.TopNote); };
+        AddChild(_pad);
+        Tag = new SmallWinTag { Visible = false };
+        Tag.Changed += _board.Refresh;
+        AddChild(Tag);
     }
 
     public void Appear()
     {
+        CanAdd = SmallWins.OpenBooks.Count > 0;
         Modulate = new Color(1, 1, 1, 0);
         CreateTween().TweenProperty(this, "modulate:a", 1f, 0.25f);
     }
@@ -99,22 +112,29 @@ public partial class BoardOverlay : Control
     {
         if (!_board.IsOpen) return;
         float s = S;
-        _back.Scale = Vector2.One * s * 1.25f;
-        _back.Position = Off + new Vector2(30, 1030) * s;
+        bool tall = Layout().Tall;                                             // half a window: bigger letters
+        float big = s * (tall ? 2f : 1.25f), low = tall ? Off.Y + 1180 * s : Off.Y + 1030 * s;
+        _back.Scale = _backZoom.Scale = Vector2.One * big;
+        _back.Position = new Vector2(Off.X + 30 * s, low);
         _back.Visible = _zoom == null;
-        _backZoom.Scale = Vector2.One * s * (Layout().Tall ? 2f : 1.25f);      // half a window: bigger letters
+        // the pad: on the wall at the right of the board, or under it in half a window
+        _pad.Visible = _zoom == null && CanAdd && _board.Year == DateTime.Now.Year;
+        _pad.Taken = Tag.IsNew;
+        _pad.Scale = Vector2.One * s * (tall ? 1.3f : 1);
+        _pad.Position = new Vector2(Size.X - Off.X - 32 * s, tall ? Mathf.Min(Off.Y + 1225 * s + _pad.Size.Y * _pad.Scale.Y, Size.Y - 10 * s) : Off.Y + 1040 * s) - _pad.Size * _pad.Scale;
+        Tag.Place(s * (tall ? 1.7f : 1), Size);
         _backZoom.Position = new Vector2(Off.X + 30 * s, 18 * s);
 
         Vector2 m = GetLocalMousePosition();
         Vector2 d = Design(m);
         bool prev = _hoverPrev, next = _hoverNext, read = _hoverRead, aloud = _hoverAloud, reading = _reading;
-        _hoverPrev = _zoom == null && _board.HasPrev && PrevArrow.HasPoint(d);
-        _hoverNext = _zoom == null && _board.HasNext && NextArrow.HasPoint(d);
+        _hoverPrev = _zoom == null && !Writing && _board.HasPrev && PrevArrow.HasPoint(d);
+        _hoverNext = _zoom == null && !Writing && _board.HasNext && NextArrow.HasPoint(d);
         _hoverRead = _zoom != null && _zoomK > 0.9f && Layout().Read.HasPoint(d);
         _hoverAloud = _zoom != null && _zoomK > 0.9f && Layout().Aloud.HasPoint(d);
         _reading = SpeakerOn && Speaker.Now.Reading;
         int hover = _zoom == null ? _board.UpdateHover(m) : -1;
-        MouseDefaultCursorShape = hover >= 0 || _hoverPrev || _hoverNext || _hoverRead || _hoverAloud ? CursorShape.PointingHand : CursorShape.Arrow;
+        MouseDefaultCursorShape = hover >= 0 || (_zoom == null && _board.Canvas.HoverNote != null) || _hoverPrev || _hoverNext || _hoverRead || _hoverAloud ? CursorShape.PointingHand : CursorShape.Arrow;
         if (prev != _hoverPrev || next != _hoverNext || read != _hoverRead || aloud != _hoverAloud || reading != _reading) QueueRedraw();
     }
 
@@ -124,6 +144,7 @@ public partial class BoardOverlay : Control
         if (ev is not InputEventMouseButton { Pressed: true, ButtonIndex: MouseButton.Left } mb) return;
         Vector2 d = Design(mb.Position);
         AcceptEvent();
+        if (Writing) return;
         if (_zoom != null)
         {
             if (_hoverRead) _board.Read(_zoom);
@@ -134,7 +155,8 @@ public partial class BoardOverlay : Control
         if (PrevArrow.HasPoint(d) && _board.HasPrev) { _board.ShowYear(_board.Year - 1); return; }
         if (NextArrow.HasPoint(d) && _board.HasNext) { _board.ShowYear(_board.Year + 1); return; }
         int i = _board.UpdateHover(mb.Position);
-        if (i >= 0) _board.ZoomTo(i);
+        if (_board.Canvas.HoverNote is { } note) Tag.Open(note);
+        else if (i >= 0) _board.ZoomTo(i);
     }
 
     /// <summary>The speaker reads the story of the zoomed achievement; again = stop.</summary>

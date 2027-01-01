@@ -155,6 +155,10 @@ public static class LoriaScript
     {
         ["Graphics"] = (Mood.Rockstar, "Graphics! Make me look good. I mean, the room. Make the room look good."),
         ["Controls"] = (Mood.Erm, "Actually, the best key is the one you remember. Click any key to change it."),
+        ["Sync"] = (Mood.HappyCoffee, "Same logbooks, all your computers. I carry nothing, the cloud does the lifting."),
+        ["Discord"] = (Mood.Wink, "Your friends can see that you are working. Or that the app is open. Same thing."),
+        ["friends"] = (Mood.SuperHappy, "You are famous now! Well, in your friends list."),
+        ["synced"] = (Mood.SuperHappy, "Now pick the same folder on your other computer. Then act surprised."),
         ["Access"] = (Mood.Normal, "Anyone can be an engineer, so anyone should be able to use this place."),
         ["fps30"] = (Mood.Silly, "30 pictures a second. Very cinematic. Like a movie, but with homework."),
         ["fps60"] = (Mood.SuperHappy, "60! Look at me, I’m made of butter."),
@@ -177,9 +181,11 @@ public static class LoriaScript
     /// <summary>"Show me around" in the Settings menu. Spot = what is lit up: a tab ("Graphics"...), all the tabs, or the reset button.</summary>
     public static readonly (string Spot, Mood Mood, string Text)[] ComputerTour =
     {
-        ("tabs", Mood.SuperHappy, "Welcome to my computer! The marketing team said “soon”, and here it is. Three tabs, that’s all."),
+        ("tabs", Mood.SuperHappy, "Welcome to my computer! The marketing team said “soon”, and here it is. Five tabs, that’s all."),
         ("Graphics", Mood.Rockstar, "Graphics is how things look: the window, the size and how smooth it moves."),
         ("Controls", Mood.Erm, "Actually, here you change every key of the app. If two actions want the same key, I’ll tell you."),
+        ("Sync", Mood.HappyCoffee, "Two computers? Pick a folder of your cloud here, and your logbooks are on both. No server, no bill."),
+        ("Discord", Mood.Wink, "Discord tells your friends what you are doing here. It says “wasting time” a lot. Just so you know."),
         ("Access", Mood.Normal, "Accessibility has a voice that reads the menus, color modes, bigger letters and, well… a switch to turn me off."),
         ("reset", Mood.Wink, "And if you break something, this button puts the page back. Nobody saw anything."),
     };
@@ -322,7 +328,8 @@ public static class LoriaScript
             (Mood.Wink, " and then you go straight to dress it up.")) { Prepare = "plus" },
         new(Side.Left, "tag",
             (Mood.Normal, "Leave the mouse on a book to see its tag. The star makes it a favorite."),
-            (Mood.Silly, " They say they don’t get jealous.")) { Prepare = "hover" },
+            (Mood.Silly, " They say they don’t get jealous."),
+            (Mood.Wink, " Tag the ones you use the most as frequent, and they wait for you on the desk.")) { Prepare = "hover" },
         new(Side.Left, "lock",
             (Mood.Erm, "The padlock is for finished projects. It closes the logbook forever: you can read it, but no new pages."),
             (Mood.Cinema, " And then it goes to your achievements board.")) { Prepare = "hover" },
@@ -349,6 +356,9 @@ public static class LoriaScript
         new(Side.Left, "board",
             (Mood.Sad, "It looks a bit empty, doesn’t it?"),
             (Mood.Wink, " Finish a logbook with the padlock on the bookshelf and it gets its place here.")) { Prepare = "whole", Only = "empty" },
+        new(Side.Right, "small",
+            (Mood.SuperHappy, "Did something work today? Take a blue note and pin it on the logbook you are still writing."),
+            (Mood.Normal, " It hangs on a blue thread, and when you finish that logbook, the thread joins the red one.")) { Prepare = "whole", Only = "small" },
         new(Side.Right, "paper",
             (Mood.HappyCoffee, "Click a project to see it up close: the story you wrote and the photo.")) { Prepare = "zoom" },
         new(Side.Left, "stats",
@@ -440,6 +450,33 @@ public static class LoriaScript
         new[] { (Mood.Silly, "You should write this post in Comic Sans.") },
         new[] { (Mood.Confused, "Why is it called GitHub instead of Cathub???") },
         new[] { (Mood.TiredCoffee, "You’ll learn this in the future—or maybe not; things change.") },
+    };
+
+    /// <summary>What happens in the logbook -> the line of Writing that goes with it. Those lines are
+    /// only said at their moment; the others come now and then.</summary>
+    public static readonly Dictionary<string, int> Moments = new()
+    {
+        ["problem"] = 0,         // written more times than "solution"
+        ["drawing"] = 1,         // a page full of pen strokes
+        ["one page"] = 2,        // sealed an entry of only one page
+        ["old page"] = 3,        // looking at an entry of two weeks ago
+        ["sealed"] = 4,          // sealed a longer one
+        ["solution"] = 5,        // wrote "solution" or "solved"
+        ["long"] = 6,            // wrote for 45 minutes
+        ["bug"] = 9,             // wrote "bug" or "error"
+        ["help"] = 10,           // wrote "help" or "stuck"
+        ["font"] = 12,           // opened the menu of the letters
+        ["git"] = 13,            // opened the GitHub menu
+    };
+
+    /// <summary>The words that are one of those moments.</summary>
+    public static string MomentOf(string word) => word switch
+    {
+        "problem" or "problems" => "problem",
+        "solution" or "solutions" or "solved" => "solution",
+        "bug" or "bugs" or "error" or "errors" => "bug",
+        "help" or "stuck" => "help",
+        _ => null,
     };
 
     /// <summary>The tutorial of a menu (the names come from Main.LoriaPlace).</summary>

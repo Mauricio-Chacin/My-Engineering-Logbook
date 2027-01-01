@@ -107,6 +107,14 @@ public partial class PaperButton : Node3D
         _note.Visible = !on;
     }
     private Label3D _note;
+    private NameTag _tag;
+
+    /// <summary>A small paper tag over the button, with a dot of a color (null = no tag).</summary>
+    public void SetTag(string text, Color dot)
+    {
+        if (_tag == null) GetNode<Node3D>("Body").AddChild(_tag = new NameTag { Position = new Vector3(0, 0.139f, 0.006f) });
+        _tag.Show(text, dot, 0.26f);
+    }
 
     /// <summary>The button under the mouse (null = none), for the speaker.</summary>
     public static PaperButton Hovered { get; private set; }

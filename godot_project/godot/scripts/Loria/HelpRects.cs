@@ -289,7 +289,7 @@ namespace MyEngineeringLogbook.Shelf
                     else HelpLights("plus", lights);
                     break;
                 case "plus": if (HelpHas("plus")) lights.Add(_shelf.PlusRect().GrowIndividual(12 * s, 14 * s, 12 * s, 14 * s)); break;
-                case "tag": if (_hover != null) lights.Add(tag.Merge(StarRect(tag)).Grow(8 * s)); break;
+                case "tag": if (_hover != null) lights.Add(tag.Merge(FrequentRect(tag)).Merge(StarRect(tag)).Grow(8 * s)); break;
                 case "lock": if (_hover != null) lights.Add(LockRect(tag).Grow(4 * s)); break;
                 case "trash": if (_hover != null) lights.Add(TrashRect(tag).Grow(10 * s)); break;
                 case "rows": lights.Add(UpButton.Merge(DownButton).Merge(RowCard).Grow(8 * s)); break;
@@ -347,6 +347,7 @@ namespace MyEngineeringLogbook.Achievements
         {
             "zoom" or "pins" => _canvas.Items.Count > 0,
             "empty" => _canvas.Items.Count == 0,
+            "small" => _overlay.CanAdd && Year == System.DateTime.Now.Year,
             _ => true,
         };
 
@@ -389,6 +390,7 @@ namespace MyEngineeringLogbook.Achievements
         public void HelpLights(string key, List<Rect2> lights)
         {
             float s = S;
+            if (key == "small") { lights.Add(Loria.Help.Of(_pad).Grow(10 * s)); return; }
             ZoomLayout l = Layout();
             Rect2 r = key switch { "years" => PrevArrow.Merge(NextArrow).Grow(10), "paper" => l.Paper.Grow(8), "stats" => l.Card.Grow(6), "read" => l.Read.Grow(10), _ => default };
             if (r.Size != Vector2.Zero) lights.Add(new Rect2(Off + r.Position * s, r.Size * s).Intersection(new Rect2(Vector2.Zero, Size)));

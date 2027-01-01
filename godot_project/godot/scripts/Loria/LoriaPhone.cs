@@ -115,6 +115,7 @@ public partial class LoriaBubble : Control
     private float _left, _k = 1;
 
     public bool Open => _left > 0;
+    public string Text => _text;
 
     public override void _Ready()
     {

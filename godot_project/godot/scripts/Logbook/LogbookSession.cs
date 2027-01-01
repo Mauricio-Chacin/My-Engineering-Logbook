@@ -38,6 +38,12 @@ public class LogbookSession
     private void StartCurrentEntry()
     {
         Current = Notebook.CurrentEntry();
+        // A new entry starts with its title (the line after it is normal text).
+        if (Current.Items.Count == 0 && Current.Paragraphs is [{ Kind: BlockKind.Body, Length: 0 } first])
+        {
+            first.Kind = BlockKind.Title;
+            first.Runs = new() { new Run { Style = Fonts.Preset(BlockKind.Title) } };
+        }
         Text.Attach(Current);
         Items.Attach(Current);
         History.Reset(Current, Text.Caret);
