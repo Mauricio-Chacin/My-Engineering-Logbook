@@ -161,6 +161,7 @@ public partial class BoardScreen : Node
         IsOpen = false;
         _layer.Visible = false;
         _canvas.Hover = -1;
+        _canvas.PointAt(null);
         Redraw();
         Closed?.Invoke();
     }
@@ -189,7 +190,10 @@ public partial class BoardScreen : Node
     /// <summary>Called by the overlay with the mouse position (screen).</summary>
     public int UpdateHover(Vector2 screen)
     {
-        int h = !Zoomed && !Moving && BoardPoint(screen, out Vector2 px) ? _canvas.HitTest(px) : -1;
+        bool on = !Zoomed && !Moving && !_overlay.Writing && BoardPoint(screen, out _);
+        BoardPoint(screen, out Vector2 px);
+        _canvas.PointAt(on ? px : null);
+        int h = on && _canvas.HoverNote == null ? _canvas.HitTest(px) : -1;
         _canvas.Hover = h;
         return h;
     }
@@ -242,6 +246,12 @@ public partial class BoardScreen : Node
     public bool UseKey(InputEvent ev)
     {
         if (!IsOpen) return false;
+        if (_overlay.Writing)
+        {
+            if (!Shortcuts.Hit(ev, "back")) return false;
+            _overlay.Tag.Close();
+            return true;
+        }
         if (Zoomed)
         {
             if (Prefs.Now.Access.Speaker && Shortcuts.Hit(ev, "read")) _overlay.ReadOutLoud();

@@ -30,7 +30,7 @@ namespace MyEngineeringLogbook.Achievements;
 /// Everything 2D is laid out on a 1920 x 1080 stage scaled to the window.
 /// The story sheet always uses the standard page size and lined paper.
 /// </summary>
-public partial class PinFlow : Node
+public partial class PinFlow : Node, IWritingDesk
 {
     public event Action Closed;                  // Esc: finish later
     public event Action<string> Pinned;          // Pin It!: the logbook's id
@@ -51,6 +51,7 @@ public partial class PinFlow : Node
     private GhostHints _ghost;
     private FlowButton _continue, _back, _replace, _turnL, _turnR, _later;
     private Toolbar _toolbar;
+    private TypoStrip _typo;
     private Control _polaroid;
     private PhotoView _photo;
     private LineEdit _title;
@@ -261,6 +262,7 @@ public partial class PinFlow : Node
         root.AddChild(_toolbar);
         _toolbar.Setup(_session, AppSettings.Load());
         _toolbar.StoryMode();
+        _stage.Root.AddChild(_typo = new TypoStrip());
         _toolbar.ReadRequested += () =>
         {
             if (Speaker.Now.Reading) { Speaker.Now.StopReading(); return; }
@@ -412,6 +414,7 @@ public partial class PinFlow : Node
         _canvas?.QueueRedraw();
         _ghost?.QueueRedraw();
         _toolbar?.Refresh();
+        if (_typo != null) _typo.Visible = false;
         _save.Start();
     }
 
@@ -447,6 +450,7 @@ public partial class PinFlow : Node
             _toolbar.Refresh();
             CheckFits();
         }
+        else if (_selecting) _typo.ShowAtCaret(_session, p => _stage.Root.GetGlobalTransform().AffineInverse() * (_sheetView.GetGlobalTransform() * p));
         _pointerDown = _selecting = false;
     }
 
@@ -474,7 +478,9 @@ public partial class PinFlow : Node
     /// <summary>Typing on the sheet (the same keys as the logbook).</summary>
     public void HandleKey(InputEvent ev)
     {
-        if (WritingKeys.Use(_session, _toolbar, ev) == WritingKeys.Did.AddedText && !CheckFits()) _session.Text.Backspace();   // the story fits on one sheet
+        WritingKeys.Did did = WritingKeys.Use(_session, _toolbar, ev, this);
+        if (did is not (WritingKeys.Did.AddedText or WritingKeys.Did.Pasted) || CheckFits()) return;
+        if (did == WritingKeys.Did.Pasted) _session.Undo(); else _session.Text.Backspace();      // the story fits on one sheet
     }
 
     /// <summary>Types text (used by the demo / tests).</summary>
@@ -523,7 +529,9 @@ public partial class PinFlow : Node
         dlg.PopupCentered(new Vector2I(900, 600));
     }
 
-    private void InsertPicture(string path)
+    public int InsertPage => Page;
+
+    public void InsertPicture(string path)
     {
         Image img = Image.LoadFromFile(path);
         if (img == null) return;

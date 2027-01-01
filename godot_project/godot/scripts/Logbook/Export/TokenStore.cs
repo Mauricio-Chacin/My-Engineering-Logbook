@@ -12,34 +12,34 @@ namespace MyEngineeringLogbook.Logbook.Export;
 /// </summary>
 public static class TokenStore
 {
-	private static string FilePath => ProjectSettings.GlobalizePath("user://github_token.bin");
-	private static readonly byte[] Salt = Encoding.UTF8.GetBytes("MyEngineeringLogbook.github");
+    private static string FilePath => ProjectSettings.GlobalizePath("user://github_token.bin");
+    private static readonly byte[] Salt = Encoding.UTF8.GetBytes("MyEngineeringLogbook.github");
 
-	public static void Save(string token)
-	{
-		using var f = Godot.FileAccess.OpenEncryptedWithPass("user://github_token.bin", Godot.FileAccess.ModeFlags.Write, MachineKey());
-		f.StoreString(token);
-	}
+    public static void Save(string token)
+    {
+        using var f = Godot.FileAccess.OpenEncryptedWithPass("user://github_token.bin", Godot.FileAccess.ModeFlags.Write, MachineKey());
+        f.StoreString(token);
+    }
 
-	public static string Load()
-	{
-		try
-		{
-			if (!File.Exists(FilePath)) return "";
-			using var f = Godot.FileAccess.OpenEncryptedWithPass("user://github_token.bin", Godot.FileAccess.ModeFlags.Read, MachineKey());
-			return f?.GetAsText() ?? "";
-		}
-		catch (Exception e)
-		{
-			GD.PushWarning($"Saved GitHub sign-in could not be read, please sign in again ({e.Message}).");
-			return "";
-		}
-	}
+    public static string Load()
+    {
+        try
+        {
+            if (!File.Exists(FilePath)) return "";
+            using var f = Godot.FileAccess.OpenEncryptedWithPass("user://github_token.bin", Godot.FileAccess.ModeFlags.Read, MachineKey());
+            return f?.GetAsText() ?? "";
+        }
+        catch (Exception e)
+        {
+            GD.PushWarning($"Saved GitHub sign-in could not be read, please sign in again ({e.Message}).");
+            return "";
+        }
+    }
 
-	public static void Clear()
-	{
-		if (File.Exists(FilePath)) File.Delete(FilePath);
-	}
+    public static void Clear()
+    {
+        if (File.Exists(FilePath)) File.Delete(FilePath);
+    }
 
-	private static string MachineKey() => OS.GetUniqueId() + "|" + Encoding.UTF8.GetString(Salt);
+    private static string MachineKey() => OS.GetUniqueId() + "|" + Encoding.UTF8.GetString(Salt);
 }

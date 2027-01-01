@@ -60,6 +60,9 @@ public partial class PageCanvas : Control
     {
         DrawPaper();
         if (Session == null) return;
+        foreach (Item it in Session.ItemsOn(PageNumber))
+            DrawFill(it);                            // under the text, so you can write inside a shape
+        DrawFill(Session.Items.Preview);
         DrawSelection();
         foreach (LaidLine line in Session.LinesOn(PageNumber))
             DrawTextLine(line);
@@ -67,6 +70,7 @@ public partial class PageCanvas : Control
             DrawItem(it);
         if (Session.Items.Preview is { } prev && prev.Page == PageNumber)
             DrawItem(prev);
+        DrawTypos();
         DrawSelectedItem();
         if (Session.IsSealEndPage(PageNumber))
             DrawSeal();
@@ -81,9 +85,10 @@ public partial class PageCanvas : Control
         bool left = PageGeometry.IsLeftPage(PageNumber);
         DrawRect(new Rect2(0, 0, w, h), Paper);
 
+        _pattern = PatternMesh(PixelsPerUnit());
         if (Sheet)
         {
-            DrawMesh(PatternMesh(), null);
+            DrawMesh(_pattern, null);
             return;
         }
 
@@ -97,7 +102,7 @@ public partial class PageCanvas : Control
         // Paper pattern (lined / graph / dotted / blank), see PaperPattern.cs.
         // All of it is ONE prebuilt mesh, drawn with one call: drawing each dot
         // and line separately was thousands of draw calls on a big page.
-        DrawMesh(PatternMesh(), null);
+        DrawMesh(_pattern, null);
 
         if (_symbols != null)
         {
@@ -139,53 +144,72 @@ public partial class PageCanvas : Control
         DrawString(f, new Vector2(r.End.X - 140, r.Position.Y + r.Size.Y / 2 + 7), $"TAG No. {BookTag.Tag:000}", HorizontalAlignment.Right, 124, 17, new Color("A93A38"));
     }
 
-    /// <summary>Folded-in corner with an arrow: the page-turn button.</summary>
     // ---- Paper pattern mesh (cached) ------------------------------------------
 
-    private static ArrayMesh _pattern;
+    private ArrayMesh _pattern;                      // the one on this page (kept while it is shown)
+    private static ArrayMesh _lastPattern;
     private static string _patternKey = "";
+
+    /// <summary>Real pixels for one page unit, across and down.</summary>
+    private Vector2 PixelsPerUnit()
+    {
+        if (GetViewport() is SubViewport v) return (Vector2)v.Size / PageGeometry.Size;
+        Transform2D t = GetScreenTransform();
+        return new Vector2(t.X.Length(), t.Y.Length());
+    }
 
     /// <summary>The paper pattern of the current page size and paper kind as one
     /// triangle mesh (rules = thin rectangles, dots = small 8-sided disks).
-    /// Built once, rebuilt only when the page size or the paper changes.</summary>
-    private static ArrayMesh PatternMesh()
+    /// Every line covers whole pixels ("px" = pixels per unit): all of them are equally
+    /// thick and dark, and none falls between two pixels, at any zoom or logbook size.
+    /// Built once, rebuilt only when the page size, the zoom or the paper changes.</summary>
+    private static ArrayMesh PatternMesh(Vector2 px)
     {
-        string key = $"{PageGeometry.Width}x{PageGeometry.Height}:{PaperPattern.Kind}";
-        if (_pattern != null && key == _patternKey) return _pattern;
+        string key = $"{PageGeometry.Width}x{PageGeometry.Height}:{PaperPattern.Kind}:{px}";
+        if (_lastPattern != null && key == _patternKey) return _lastPattern;
         _patternKey = key;
 
         var verts = new List<Vector2>();
         var colors = new List<Color>();
         void Quad(Vector2 a, Vector2 b, float width, Color c)
         {
-            Vector2 n = (b - a).Normalized().Orthogonal() * (width / 2f);
-            Vector2[] q = { a - n, b - n, b + n, a - n, b + n, a + n };   // two triangles
+            // from the top left corner, on a whole pixel, to the bottom right one
+            bool flat = a.Y == b.Y;
+            Vector2 from = (a * px).Round(), to = (b * px).Round();
+            if (flat) to.Y = from.Y + Mathf.Max(1, Mathf.Round(width * px.Y)); else to.X = from.X + Mathf.Max(1, Mathf.Round(width * px.X));
+            (from, to) = (from / px, to / px);
+            Vector2[] q = { from, new(to.X, from.Y), to, from, to, new(from.X, to.Y) };   // two triangles
             foreach (Vector2 v in q) { verts.Add(v); colors.Add(c); }
         }
         foreach (var (a, b) in PaperPattern.Lines(PaperPattern.Kind))
             Quad(a, b, a.Y == b.Y ? 1.2f : 0.8f, RuleColor);
         var dot = new Color(RuleColor, 0.9f);
-        foreach (Vector2 d in PaperPattern.Dots(PaperPattern.Kind))
+        float radius = Mathf.Max(1.8f, 1.5f / px.X);
+        foreach (Vector2 p in PaperPattern.Dots(PaperPattern.Kind))
+        {
+            Vector2 d = ((p * px).Round() + Vector2.One * 0.5f) / px;
             for (int k = 0; k < 8; k++)   // a disk = 8 thin triangles around its center
             {
                 verts.Add(d); colors.Add(dot);
-                verts.Add(d + Vector2.FromAngle(Mathf.Tau * k / 8f) * 1.8f); colors.Add(dot);
-                verts.Add(d + Vector2.FromAngle(Mathf.Tau * (k + 1) / 8f) * 1.8f); colors.Add(dot);
+                verts.Add(d + Vector2.FromAngle(Mathf.Tau * k / 8f) * radius); colors.Add(dot);
+                verts.Add(d + Vector2.FromAngle(Mathf.Tau * (k + 1) / 8f) * radius); colors.Add(dot);
             }
+        }
         if (PaperPattern.HasMargin(PaperPattern.Kind))
             Quad(new Vector2(PageGeometry.MarginX, PageGeometry.FirstRuleY - PageGeometry.Rule),
                  new Vector2(PageGeometry.MarginX, PageGeometry.LastRuleY), 1.5f, MarginColor);
 
-        _pattern = new ArrayMesh();
-        if (verts.Count == 0) return _pattern;          // blank paper: nothing to draw
+        _lastPattern = new ArrayMesh();
+        if (verts.Count == 0) return _lastPattern;      // blank paper: nothing to draw
         var arrays = new Godot.Collections.Array();
         arrays.Resize((int)Mesh.ArrayType.Max);
         arrays[(int)Mesh.ArrayType.Vertex] = verts.ToArray();
         arrays[(int)Mesh.ArrayType.Color] = colors.ToArray();
-        _pattern.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
-        return _pattern;
+        _lastPattern.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arrays);
+        return _lastPattern;
     }
 
+    /// <summary>Folded-in corner with an arrow: the page-turn button.</summary>
     private void DrawTurnCorner(bool left)
     {
         float h = PageGeometry.Height, c = PageGeometry.CornerSize, w = PageGeometry.Width;
@@ -230,10 +254,13 @@ public partial class PageCanvas : Control
 
     private void DrawTextLine(LaidLine line)
     {
-        if (line.Bullet)
+        if (line.Mark == TextLayout.Bullet)
+            DrawCircle(new Vector2(line.Left - 14, line.Baseline - line.MarkStyle.Size * 0.32f), 3.2f, new Color("29282A"));
+        else if (line.Mark != null)
         {
-            float size = line.Glyphs.Count > 0 ? line.Glyphs[0].Style.Size : 19;
-            DrawCircle(new Vector2(line.Left - 14, line.Baseline - size * 0.32f), 3.2f, new Color("29282A"));
+            Font f = Fonts.Get(line.MarkStyle);
+            float w = f.GetStringSize(line.Mark, HorizontalAlignment.Left, -1, line.MarkStyle.Size).X;
+            DrawString(f, new Vector2(line.Left - TextLayout.MarkGap - w, line.Baseline), line.Mark, HorizontalAlignment.Left, -1, line.MarkStyle.Size, new Color(line.MarkStyle.Color));
         }
         foreach (Glyph g in line.Glyphs)
         {
@@ -245,9 +272,31 @@ public partial class PageCanvas : Control
         {
             TextStyle s = g.Style;
             var color = new Color(s.Color);
-            DrawString(Fonts.Get(s), new Vector2(g.X, line.Baseline), g.Ch, HorizontalAlignment.Left, -1, s.Size, color);
+            if (!TextLayout.IsSpace(g.Ch)) DrawString(Fonts.Get(s), new Vector2(g.X, line.Baseline), g.Ch, HorizontalAlignment.Left, -1, s.Size, color);
             if (s.Underline)
                 DrawLine(new Vector2(g.X, line.Baseline + 3), new Vector2(g.X + g.Advance, line.Baseline + 3), color, 1.5f);
+        }
+    }
+
+    /// <summary>A red wave under the words that look wrong (only where you can still fix them).</summary>
+    private void DrawTypos()
+    {
+        if (!Typos.On || !Session.CanEdit(PageNumber)) return;
+        TextEditor ed = Session.Text;
+        int para = -1;
+        List<(int Start, int End, string[])> typos = null;
+        foreach (LaidLine l in Session.LinesOn(PageNumber))
+        {
+            if (l.Para != para) typos = new(Typos.In(Session.Current.Paragraphs[para = l.Para].PlainText));
+            foreach (var (start, end, _) in typos)
+            {
+                if (end <= l.Start || start >= l.End || (ed.Typing && ed.Caret == new TextPos(para, end))) continue;
+                float x0 = l.CaretX(Mathf.Max(start, l.Start)), x1 = l.CaretX(Mathf.Min(end, l.End));
+                var wave = new Vector2[Mathf.Max(2, Mathf.CeilToInt((x1 - x0) / 3) + 1)];
+                for (int i = 0; i < wave.Length; i++)
+                    wave[i] = new Vector2(Mathf.Min(x0 + 3 * i, x1), l.Baseline + (i % 2 == 0 ? 3.5f : 6));
+                DrawPolyline(wave, Red, 1.4f, true);
+            }
         }
     }
 
@@ -277,6 +326,12 @@ public partial class PageCanvas : Control
 
     // ---- Free items ---------------------------------------------------------
 
+    private void DrawFill(Item it)
+    {
+        if (it is not ShapeItem { Fill: { } fill } sh || it.Page != PageNumber || sh.W < 1 || sh.H < 1) return;
+        DrawColoredPolygon(ShapeOutline(sh)[..^1], new Color(fill));
+    }
+
     private void DrawItem(Item it)
     {
         var color = new Color(it.Color);
@@ -288,7 +343,8 @@ public partial class PageCanvas : Control
                 else DrawPolyline(pts.ToArray(), color, s.Width, true);
                 break;
             case LineItem l:
-                DrawLine(l.A, l.B, color, l.Width, true);
+                if (l.Dashed) DrawDashedLine(l.A, l.B, color, l.Width, l.Dash, true, true);
+                else DrawLine(l.A, l.B, color, l.Width, true);
                 if (l.Arrow && l.A.DistanceTo(l.B) > 1)
                 {
                     Vector2 d = (l.B - l.A).Normalized(), n = new(-d.Y, d.X);
@@ -345,7 +401,7 @@ public partial class PageCanvas : Control
             DrawRect(h, c);
     }
 
-    private static Texture2D Load(string path)
+    public static Texture2D Load(string path)
     {
         if (Textures.TryGetValue(path, out Texture2D t)) return t;
         if (path.StartsWith("res://"))

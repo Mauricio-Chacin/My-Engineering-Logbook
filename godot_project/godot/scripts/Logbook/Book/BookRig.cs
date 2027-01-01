@@ -180,7 +180,8 @@ public partial class BookRig : Node3D
     /// </summary>
     public void SetPagePixelSize(Vector2 pixels)
     {
-        var size = new Vector2I(Mathf.RoundToInt(pixels.X), Mathf.RoundToInt(pixels.Y));
+        // Rounded down: a texture that is a pixel bigger than the page loses a row, maybe the one with a rule.
+        var size = new Vector2I(Mathf.FloorToInt(pixels.X + 0.01f), Mathf.FloorToInt(pixels.Y + 0.01f));
         size = size.Clamp(new Vector2I(120, 120), new Vector2I(3200, 3360));
         _leftVp.Size = _rightVp.Size = size;
         InvalidatePages();

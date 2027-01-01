@@ -218,21 +218,40 @@ public partial class LoriaGuide : CanvasLayer
     private void Write(string place, float dt)
     {
         _sinceKey += dt;
+        _quiet += dt;
         if (place != "logbook" || _sinceKey > 5) return;
         _writing += dt;
+        if ((_wrote += dt) > LongMinutes * 60) Moment("long");
         if (_writing < _nextMessage || Bubble.Open) return;
         _writing = 0;
         _nextMessage = _random.Next(360, 600);
         Message();
     }
 
-    /// <summary>One of the writing lines in the small bubble; all of them pass before one repeats.</summary>
+    private const float LongMinutes = 45, QuietSeconds = 40;
+    private readonly HashSet<string> _told = new();      // every moment is said once per start
+    private float _quiet = QuietSeconds, _wrote;
+
+    /// <summary>She may speak again right away (for the developer drives).</summary>
+    public void Calm() => _quiet = QuietSeconds;
+
+    /// <summary>Something happened in the logbook (LoriaScript.Moments): she says the line that goes with it.</summary>
+    public void Moment(string what)
+    {
+        if (!SpeaksFirst || _main.LoriaPlace != "logbook" || Box.Active || Bubble.Open || _quiet < QuietSeconds || !Prefs.Now.Access.Loria) return;
+        if (!LoriaScript.Moments.TryGetValue(what, out int line) || _told.Contains(what) || (what == "problem" && !MoreProblems())) return;
+        _told.Add(what);
+        _quiet = 0;
+        Bubble.Say(LoriaScript.Writing[line]);
+    }
+
+    /// <summary>One of the writing lines that fit any time, in the small bubble; all of them pass before one repeats.</summary>
     public void Message(int index = -1)
     {
-        if (_messages.Count == 0) _messages = Enumerable.Range(0, LoriaScript.Writing.Length).OrderBy(_ => _random.Next()).ToList();
+        if (_messages.Count == 0) _messages = Enumerable.Range(0, LoriaScript.Writing.Length).Except(LoriaScript.Moments.Values).OrderBy(_ => _random.Next()).ToList();
         int i = index >= 0 ? index : _messages[0];
         _messages.Remove(i);
-        if (i == 0 && index < 0 && !MoreProblems()) { if (_messages.Count == 0) return; i = _messages[0]; _messages.RemoveAt(0); }
+
         Bubble.Say(LoriaScript.Writing[i]);
     }
 

@@ -25,10 +25,10 @@ public static class GitHubClient
     /// <summary>Returns the web address of the committed file.</summary>
     public static async Task<string> CommitFileAsync(AppSettings s, string pathInRepo, byte[] content, string message)
     {
-        string url = $"{ApiBase}/repos/{s.Repo}/contents/{Uri.EscapeDataString(pathInRepo).Replace("%2F", "/")}";
+        string url = UrlOf(s, pathInRepo);
 
         // Updating an existing file needs its current "sha"; a new file does not.
-        string sha = await ExistingSha(s, url);
+        string sha = (await FindAsync(s, pathInRepo))?.Sha;
         var body = new
         {
             message,
@@ -82,15 +82,21 @@ public static class GitHubClient
         return JsonDocument.Parse(text).RootElement.Clone();
     }
 
-    private static async Task<string> ExistingSha(AppSettings s, string url)
+    private static string UrlOf(AppSettings s, string pathInRepo) => $"{ApiBase}/repos/{s.Repo}/contents/{Uri.EscapeDataString(pathInRepo).Replace("%2F", "/")}";
+
+    public record RepoFile(string Sha, string Url, long Size);
+
+    /// <summary>A file of the repository, or null if it is not there.</summary>
+    public static async Task<RepoFile> FindAsync(AppSettings s, string pathInRepo)
     {
-        using HttpRequestMessage req = Request(HttpMethod.Get, $"{url}?ref={Uri.EscapeDataString(s.Branch)}", s);
+        using HttpRequestMessage req = Request(HttpMethod.Get, $"{UrlOf(s, pathInRepo)}?ref={Uri.EscapeDataString(s.Branch)}", s);
         using HttpResponseMessage res = await Http.SendAsync(req);
         if (res.StatusCode == HttpStatusCode.NotFound) return null;
         if (!res.IsSuccessStatusCode)
             throw new Exception($"GitHub said {(int)res.StatusCode}: {Message(await res.Content.ReadAsStringAsync())}");
         using JsonDocument doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
-        return doc.RootElement.GetProperty("sha").GetString();
+        JsonElement f = doc.RootElement;
+        return new RepoFile(f.GetProperty("sha").GetString(), f.GetProperty("html_url").GetString(), f.TryGetProperty("size", out JsonElement size) ? size.GetInt64() : -1);
     }
 
     private static HttpRequestMessage Request(HttpMethod m, string url, AppSettings s)

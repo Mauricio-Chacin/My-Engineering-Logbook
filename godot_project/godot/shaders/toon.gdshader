@@ -19,6 +19,8 @@ uniform float edge_softness : hint_range(0.0, 0.5) = 0.04;
 // 1 = "monochromatic": shadows are a darker, richer shade of the SAME color,
 //     plus a middle tone where the light only grazes the surface.
 uniform float mono : hint_range(0.0, 1.0) = 0.0;
+// 1 = multiplied by the color of each copy (the leaves of the window plant).
+uniform float tinted : hint_range(0.0, 1.0) = 0.0;
 
 vec3 rgb2hsv(vec3 c) {
 	vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
@@ -45,7 +47,7 @@ void fragment() {
 	if (tex.a < alpha_cut) {
 		discard;
 	}
-	ALBEDO = albedo.rgb * tex.rgb;
+	ALBEDO = albedo.rgb * tex.rgb * mix(vec3(1.0), COLOR.rgb, tinted);
 
 	// Monochromatic shadow = a darker, slightly richer shade of the same color.
 	// Godot multiplies the light by ALBEDO afterwards, so we store darker / ALBEDO.

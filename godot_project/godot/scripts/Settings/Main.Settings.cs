@@ -27,6 +27,10 @@ public partial class Main
         AddChild(new Picture { Name = "Picture" });
         AddChild(new Comfort { Name = "Comfort" });
         Prefs.Changed += _hints.QueueRedraw;             // the hints show the keys of now
+        void Tooltips() => Logbook.UI.PaperStyle.Tooltips(GetWindow());
+        Prefs.Changed += Tooltips;
+        GetViewport().SizeChanged += Tooltips;
+        Tooltips();
     }
 
     private void OpenSettings()
@@ -42,11 +46,12 @@ public partial class Main
     {
         if (_state == State.WaitingForStart) return "My Engineering Logbook. Press any key to start";
         if (_state == State.InLog) return _logbook.HelpReady ? "Page of your logbook" : null;
+        if (_state == State.Facing && _stack.Hovered is { } book) return $"{book.Name}. Click to use it";
         if (_state != State.Facing || PaperButton.Hovered is not { } b) return null;
         return b.Id switch
         {
             "settings" => "Settings menu",
-            "log" => b.Enabled ? "Logging menu" : "Logging menu: add a logbook in the bookshelf first",
+            "log" => b.Enabled ? $"Logging menu: {Library.Instance.Current?.Name}" : "Logging menu: add a logbook in the bookshelf first",
             "custom" => b.Enabled ? "Customize menu" : Library.Instance.Current?.Locked == true ? "Customize menu: this logbook is finished" : "Customize menu: add a logbook in the bookshelf first",
             "bookshelf" => "Bookshelf menu",
             "achievements" => "Achievements board",

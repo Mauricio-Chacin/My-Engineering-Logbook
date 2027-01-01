@@ -41,7 +41,7 @@ public partial class ShelfOverlay : Control
         get
         {
             Vector2 v = GetViewportRect().Size;
-            return Mathf.Min(v.X / 1920f, v.Y / 1080f);
+            return v.X / v.Y < 1.25f ? v.X / 1250f : Mathf.Min(v.X / 1920f, v.Y / 1080f);        // split screen: bigger, to be readable
         }
     }
 
@@ -120,6 +120,17 @@ public partial class ShelfOverlay : Control
         return new Rect2(x, y, w, h);
     }
     private Rect2 StarRect(Rect2 tag) => new(tag.End + new Vector2(12, -tag.Size.Y / 2 - 36) * S, new Vector2(72, 72) * S);
+    /// <summary>The "frequent" tab, in the middle of the top edge of the tag.</summary>
+    private Rect2 FrequentRect(Rect2 tag) => new(tag.Position + new Vector2(tag.Size.X / 2 - 86 * S, -34 * S), new Vector2(172, 40) * S);
+
+    /// <summary>The mouse is on the tag of the hovered logbook, on its buttons, or on the way up from the
+    /// spine: a taller logbook behind them does not take the mouse.</summary>
+    private bool OnTag(Vector2 m)
+    {
+        Rect2 spine = _shelf.SpineRect(_hover), tag = TagRect(spine);
+        var way = new Rect2(spine.Position.X, tag.End.Y, spine.Size.X, Mathf.Max(0, spine.Position.Y - tag.End.Y));
+        return tag.Merge(StarRect(tag)).Merge(LockRect(tag)).Merge(TrashRect(tag)).HasPoint(m) || FrequentRect(tag).Grow(8 * S).HasPoint(m) || way.HasPoint(m);
+    }
     /// <summary>The padlock DONE button (finish the whole logbook), right of the star.</summary>
     private Rect2 LockRect(Rect2 tag) => new(tag.End + new Vector2(96, -tag.Size.Y / 2 - 52) * S, new Vector2(96, 100) * S);
     /// <summary>The trash can (delete the logbook), right of the padlock.</summary>
@@ -127,6 +138,10 @@ public partial class ShelfOverlay : Control
 
     /// <summary>Middle of the trash can of the hovered logbook (for the developer screenshots).</summary>
     public Vector2 TrashCenter => TrashRect(TagRect(_shelf.SpineRect(_hover))).GetCenter();
+
+    /// <summary>A mouse of its own for the developer drives (null = the real one).</summary>
+    public Vector2? Pointer;
+    public Vector2 FrequentCenter => _hover == null ? Vector2.Zero : FrequentRect(TagRect(_shelf.SpineRect(_hover))).GetCenter();
 
     public override void _Process(double delta)
     {
@@ -140,16 +155,18 @@ public partial class ShelfOverlay : Control
         _popup.Place(s, Size);
 
         // hover: the spine under the mouse; keep it while the mouse is on its tag / star
-        Vector2 m = GetLocalMousePosition();
+        Vector2 m = Pointer ?? GetLocalMousePosition();
         BookshelfScreen.Spine hit = null;
         bool overUi = PopupOpen || _card.Covers(m) || _card.DropdownOpen;
-        if (!overUi && !_shelf.Moving)
+        if (_hover != null) _hover = _shelf.Spines.Find(x => x.Book == _hover.Book) ?? _hover;       // the shelf was built again
+        if (!overUi && !_shelf.Moving && _hover?.Row == _shelf.Row && OnTag(m)) hit = _hover;
+        else if (!overUi && !_shelf.Moving)
             foreach (var sp in _shelf.Spines)
                 if (sp.Row == _shelf.Row && _shelf.SpineRect(sp).Grow(4).HasPoint(m)) { hit = sp; break; }
         if (hit == null && _hover != null && !PopupOpen)
         {
             Rect2 tag = TagRect(_shelf.SpineRect(_hover));
-            if (tag.Merge(StarRect(tag)).Merge(LockRect(tag)).Merge(TrashRect(tag)).Grow(10 * s).HasPoint(m) || _shelf.SpineRect(_hover).Merge(tag).HasPoint(m)) hit = _hover;
+            if (tag.Merge(FrequentRect(tag)).Merge(StarRect(tag)).Merge(LockRect(tag)).Merge(TrashRect(tag)).Grow(10 * s).HasPoint(m) || _shelf.SpineRect(_hover).Merge(tag).HasPoint(m)) hit = _hover;
         }
         if (hit != _hover) { _hover = hit; }
         _lockHover = _hover != null && LockRect(TagRect(_shelf.SpineRect(_hover))).HasPoint(m);
@@ -178,6 +195,7 @@ public partial class ShelfOverlay : Control
             {
                 Rect2 tag = TagRect(_shelf.SpineRect(_hover));
                 if (StarRect(tag).HasPoint(p)) { _shelf.ToggleFavorite(_hover.Book); AcceptEvent(); return; }
+                if (FrequentRect(tag).HasPoint(p)) { _shelf.ToggleFrequent(_hover.Book); AcceptEvent(); return; }
                 if (TrashRect(tag).HasPoint(p)) { _delete.Open(_hover.Book); _hover = null; AcceptEvent(); return; }   // confirm first
                 if (LockRect(tag).HasPoint(p))
                 {
@@ -292,6 +310,16 @@ public partial class ShelfOverlay : Control
     {
         // string from the tag down to the spine
         DrawLine(new Vector2(tag.GetCenter().X, tag.End.Y), new Vector2(spine.GetCenter().X, spine.Position.Y - 12 * s), new Color(PaperStyle.Red, 0.8f), 2 * s, true);
+        // the "frequent" tab stands behind the tag: colored = it is in the stack on the desk
+        Rect2 fr = FrequentRect(tag);
+        var tab = PaperStyle.Box(b.Frequent ? new Color("2F7690") : new Color("E3D3B5"), 3, 3);
+        tab.SetCornerRadiusAll((int)(10 * s));
+        DrawStyleBox(tab, fr);
+        Color on = b.Frequent ? PaperStyle.Paper : PaperStyle.Ink;
+        for (int i = 0; i < 3; i++)
+            DrawRect(new Rect2(fr.Position + new Vector2(16 + i % 2 * 3, 9 + i * 7) * s, new Vector2(24, 5) * s), on);
+        this.Write(PaperStyle.Jost, fr.Position + new Vector2(50, 25) * s, "frequent", HorizontalAlignment.Left, fr.Size.X - 60 * s, (int)(19 * s), on);
+
         var box = PaperStyle.Box(PaperStyle.Paper, 3, 5);
         box.SetCornerRadiusAll((int)(14 * s));
         DrawStyleBox(box, tag);

@@ -9,10 +9,12 @@ using static MyEngineeringLogbook.Settings.SettingsLook;
 namespace MyEngineeringLogbook.Settings;
 
 /// <summary>
-/// The Settings menu: the screen of Loria's laptop, with one window and three
-/// tabs. The class is written in three files:
+/// The Settings menu: the screen of Loria's laptop, with one window and five
+/// tabs. The class is written in five files:
 ///   SettingsScreen.cs       - the computer: log in, window, tabs, Loria, opening and closing;
 ///   SettingsScreen.Pages.cs - what each tab shows;
+///   SettingsScreen.Sync.cs  - the Sync tab;
+///   SettingsScreen.Discord.cs - the Discord tab;
 ///   SettingsScreen.Keys.cs  - changing a key, and the questions ("Keep this picture?").
 /// After every change the screen is built again from Prefs.Now (Render), so what
 /// you see is always what is saved. The changes are put to work by Picture,
@@ -20,9 +22,9 @@ namespace MyEngineeringLogbook.Settings;
 /// </summary>
 public partial class SettingsScreen : Node
 {
-    public enum Page { Graphics, Controls, Access }
+    public enum Page { Graphics, Controls, Sync, Discord, Access }
     private static readonly (Page Page, string Name, string Icon)[] Tabs =
-        { (Page.Graphics, "Graphics", "graphics"), (Page.Controls, "Shortcuts and Controls", "controls"), (Page.Access, "Accessibility", "access") };
+        { (Page.Graphics, "Graphics", "graphics"), (Page.Controls, "Shortcuts and Controls", "controls"), (Page.Sync, "Sync", "sync"), (Page.Discord, "Discord", "discord"), (Page.Access, "Accessibility", "access") };
 
     public event Action Closed;
     public bool IsOpen { get; private set; }
@@ -60,6 +62,7 @@ public partial class SettingsScreen : Node
         AddChild(_layer);
         _stage = new Control { MouseFilter = Control.MouseFilterEnum.Stop };
         _layer.AddChild(_stage);
+        ListenToSync();
         GetViewport().SizeChanged += () => { if (IsOpen && _layer.Visible) { Fit(); Render(); } };
     }
     private Node3D _laptop;
@@ -396,7 +399,7 @@ public partial class SettingsScreen : Node
         tabs.AddThemeConstantOverride("separation", _narrow ? 6 : 8);
         _tourSpots["tabs"] = tabs;
         foreach (var (page, text, icon) in Tabs)
-            _tourSpots[page.ToString()] = Add(tabs, SettingsLook.Tab(text, icon, page == Tab, () => GoTo(page), _narrow ? Mathf.Clamp(A.TextSize, 21, 25) : T(24)));
+            _tourSpots[page.ToString()] = Add(tabs, SettingsLook.Tab(_narrow && page == Page.Controls ? "Shortcuts" : text, icon, page == Tab, () => GoTo(page), _narrow ? Mathf.Clamp(A.TextSize, 21, 25) : T(24)));
 
         // the page: a list, and in a wide window a side with pictures
         var body = Add(all, new HBoxContainer { SizeFlagsVertical = Control.SizeFlags.ExpandFill });
@@ -428,6 +431,8 @@ public partial class SettingsScreen : Node
         {
             case Page.Graphics: GraphicsList(); if (side != null) GraphicsSide(side); break;
             case Page.Controls: KeyList(); if (side != null) KeySide(side); break;
+            case Page.Sync: SyncList(); if (side != null) SyncSide(side); break;
+            case Page.Discord: DiscordList(); if (side != null) DiscordSide(side); break;
             default: AccessList(); if (side != null) AccessSide(side); break;
         }
 
@@ -440,7 +445,7 @@ public partial class SettingsScreen : Node
         var row = Add(foot, new HBoxContainer());
         Label saved = Add(row, Text("Changes are saved right away.", T(20), Ink));
         saved.SizeFlagsHorizontal = Control.SizeFlags.ExpandFill;
-        _tourSpots["reset"] = Add(row, Push(_sure ? "Sure? Click again" : "Put this page back", PutBack, _sure, _sure ? "" : "Put this page back to how it was"));
+        if (Tab is not (Page.Sync or Page.Discord)) _tourSpots["reset"] = Add(row, Push(_sure ? "Sure? Click again" : "Put this page back", PutBack, _sure, _sure ? "" : "Put this page back to how it was"));
     }
 
     /// <summary>A scroll bar that is easy to see and grab.</summary>

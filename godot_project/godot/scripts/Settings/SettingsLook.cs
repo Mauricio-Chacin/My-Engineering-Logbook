@@ -269,6 +269,8 @@ public static partial class SettingsLook
         ["graphics"] = "<rect x='2.5' y='4' width='19' height='13' rx='1.5'/><path d='M8.5 21h7M12 17v4M5.5 14l4-5 3 3.5 2-2 4 3.5'/>",
         ["controls"] = "<rect x='1.5' y='6' width='21' height='12.5' rx='2'/><path d='M5 10h.1M8.5 10h.1M12 10h.1M15.5 10h.1M19 10h.1M5 14.5h.1M8.5 14.5h7M19 14.5h.1'/>",
         ["access"] = "<circle cx='12' cy='12' r='10'/><path d='M12 6.3h.1M6.5 9.5l5.5 1.2 5.5-1.2M12 10.7v3.8l-2.5 4.5M12 14.5l2.5 4.5'/>",
+        ["sync"] = "<path d='M20.5 9A9 9 0 004.3 7.2M3.5 15a9 9 0 0016.2 1.8M4 2.5v5h5M20 21.5v-5h-5'/>",
+        ["discord"] = "<path d='M4 4.5h16a1.5 1.5 0 011.5 1.5v10a1.5 1.5 0 01-1.5 1.5h-7l-5 4v-4H4A1.5 1.5 0 012.5 16V6A1.5 1.5 0 014 4.5z'/><path d='M8.5 9.5v2M15.5 9.5v2' stroke-width='2.6'/>",
         ["x"] = "<path d='M4 4l16 16M20 4L4 20' stroke-width='3.5'/>",
         ["down"] = "<path d='M4 8l8 8 8-8' stroke-width='3'/>",
         ["undo"] = "<path d='M4 4v6h6M4.5 10a8.5 8.5 0 112 8.5' stroke-width='2.6'/>",
